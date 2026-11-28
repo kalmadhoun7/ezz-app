@@ -84,6 +84,7 @@ export function exportXlsxWorkbook(
 }
 
 export interface PdfReportInput {
+  topTitle?: string;
   title: string;
   subtitle?: string;
   meta?: { label: string; value: string }[];
@@ -149,6 +150,13 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
       margin: 0;
       padding: 16px;
       background: #ffffff;
+    }
+    .top-title {
+      text-align: center;
+      font-size: 22px;
+      font-weight: 800;
+      color: #0f172a;
+      margin-bottom: 10px;
     }
     .header {
       border-bottom: 2px solid #0f766e;
@@ -228,6 +236,7 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
   </style>
 </head>
 <body>
+  ${report.topTitle ? `<div class="top-title">${escapeHtml(report.topTitle)}</div>` : ''}
   <div class="header">
     <div>
       <h1>${escapeHtml(report.title)}</h1>

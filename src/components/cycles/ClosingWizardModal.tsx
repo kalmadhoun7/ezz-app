@@ -7,6 +7,7 @@ import {
   analyzeOverflowReadings,
   computeCycleFinancialDiff,
   executeCloseCycle,
+  getReopenDraft,
 } from '../../db/closingEngine';
 import { formatCurrency, formatKwh, toDateTimeLocalValue } from '../../utils/format';
 import {
@@ -67,35 +68,84 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
   const [endDateStr, setEndDateStr] = useState(() => toDateTimeLocalValue());
 
   // Re-initialize Step 1 values whenever the modal opens so it always reflects the latest readings
+  // (or restores saved REOPEN_DRAFT adjustments if this cycle was reopened for editing)
   useEffect(() => {
-    if (open) {
-      setStep(1);
-      setStep2Phase('AUDIT');
-      setBillPrevStr(formatKwh(cycle.opening_reading_tenths));
-      setBillCurrStr(formatKwh(lastMainCurr));
-      setBillAmountStr(
-        formatCurrency(
-          computeAmountAgorot(
-            Math.max(0, lastMainCurr - cycle.opening_reading_tenths),
-            cycle.kwh_price_agorot
-          )
+    if (!open) return;
+    let cancelled = false;
+
+    setStep(1);
+    setStep2Phase('AUDIT');
+    setBillPrevStr(formatKwh(cycle.opening_reading_tenths));
+    setBillCurrStr(formatKwh(lastMainCurr));
+    setBillAmountStr(
+      formatCurrency(
+        computeAmountAgorot(
+          Math.max(0, lastMainCurr - cycle.opening_reading_tenths),
+          cycle.kwh_price_agorot
         )
-      );
-      setDiscountKwhStr('0.0');
-      setBillAmountManual(false);
-      setUserLossAllocations({});
-      setUserLossStrs({});
-      setTransferSourceUserId(0);
-      setUserTransfers({});
-      setUserTransferStrs({});
-      setTransferMode('SHIFT_READINGS');
-      setUserDiscountKwh({});
-      setUserDiscountStrs({});
-      setUserSurchargesAgorot({});
-      setUserSurchargeStrs({});
-      setEndDateStr(toDateTimeLocalValue());
-      setError('');
+      )
+    );
+    setDiscountKwhStr('0.0');
+    setBillAmountManual(false);
+    setUserLossAllocations({});
+    setUserLossStrs({});
+    setTransferSourceUserId(0);
+    setUserTransfers({});
+    setUserTransferStrs({});
+    setTransferMode('SHIFT_READINGS');
+    setUserDiscountKwh({});
+    setUserDiscountStrs({});
+    setUserSurchargesAgorot({});
+    setUserSurchargeStrs({});
+    setEndDateStr(toDateTimeLocalValue());
+    setError('');
+
+    if (cycle.id) {
+      getReopenDraft(cycle.id).then((draft) => {
+        if (cancelled || !draft) return;
+        setBillPrevStr(formatKwh(draft.billPrevTenths));
+        setBillCurrStr(formatKwh(draft.billCurrTenths));
+        setBillAmountStr(formatCurrency(draft.billAmountAgorot));
+        setBillAmountManual(true);
+        setEndDateStr(toDateTimeLocalValue(draft.endDate));
+
+        setUserLossAllocations(draft.userLossAllocations ?? {});
+        const lossStrs: Record<number, string> = {};
+        for (const [uid, v] of Object.entries(draft.userLossAllocations ?? {})) {
+          if (v) lossStrs[Number(uid)] = formatKwh(v);
+        }
+        setUserLossStrs(lossStrs);
+
+        setTransferSourceUserId(draft.transferSourceUserId ?? 0);
+        setUserTransfers(draft.userTransfers ?? {});
+        const trStrs: Record<number, string> = {};
+        for (const [uid, v] of Object.entries(draft.userTransfers ?? {})) {
+          if (v) trStrs[Number(uid)] = formatKwh(v);
+        }
+        setUserTransferStrs(trStrs);
+        setTransferMode(draft.transferMode ?? 'SHIFT_READINGS');
+
+        setDiscountKwhStr(formatKwh(draft.discountKwhTenths ?? 0));
+        setUserDiscountKwh(draft.userDiscountKwh ?? {});
+        const discStrs: Record<number, string> = {};
+        for (const [uid, v] of Object.entries(draft.userDiscountKwh ?? {})) {
+          if (v) discStrs[Number(uid)] = formatKwh(v);
+        }
+        setUserDiscountStrs(discStrs);
+
+        setSurchargeMode(draft.surchargeMode ?? 'RECALCULATE_RATE');
+        setUserSurchargesAgorot(draft.userSurchargesAgorot ?? {});
+        const surStrs: Record<number, string> = {};
+        for (const [uid, v] of Object.entries(draft.userSurchargesAgorot ?? {})) {
+          if (v) surStrs[Number(uid)] = formatCurrency(v);
+        }
+        setUserSurchargeStrs(surStrs);
+      });
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [open, cycle.id]);
 
   // Step 2 state

@@ -29,9 +29,11 @@ import {
 import { Modal } from '../common/Modal';
 import { PreShiftAuditModal } from './PreShiftAuditModal';
 import { FinalCycleViewModal } from './FinalCycleViewModal';
-import type { Cycle, PendingGap, Reading, Settings, User } from '../../types/models';
+import { AddPastCycleModal } from './AddPastCycleModal';
+import type { Cycle, Meter, PendingGap, Reading, Settings, User } from '../../types/models';
 
 interface CyclesTabProps {
+  activeMainMeter: Meter | undefined;
   openCycle: Cycle | undefined;
   closedCycles: Cycle[];
   readings: Reading[];
@@ -43,6 +45,7 @@ interface CyclesTabProps {
 }
 
 export const CyclesTab: React.FC<CyclesTabProps> = ({
+  activeMainMeter,
   openCycle,
   closedCycles,
   readings,
@@ -57,6 +60,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
   const [assignUserId, setAssignUserId] = useState<number>(users[0]?.id ?? 0);
   const [auditCycleId, setAuditCycleId] = useState<number | null>(null);
   const [finalViewCycle, setFinalViewCycle] = useState<Cycle | null>(null);
+  const [pastCycleModalOpen, setPastCycleModalOpen] = useState(false);
   const [reopenError, setReopenError] = useState('');
   const [showScanResults, setShowScanResults] = useState(false);
   const [editingCycle, setEditingCycle] = useState<Cycle | null>(null);
@@ -456,9 +460,19 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
 
       {/* Closed Cycles Archive */}
       <div className="space-y-2.5">
-        <h3 className="text-sm font-bold text-slate-800">
-          أرشيف الدورات المغلقة ({closedCycles.length})
-        </h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-800">
+            أرشيف الدورات المغلقة ({closedCycles.length})
+          </h3>
+          <button
+            type="button"
+            onClick={() => setPastCycleModalOpen(true)}
+            className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-50"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>إضافة دورة سابقة</span>
+          </button>
+        </div>
         {reopenError && (
           <p className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">
             {reopenError}
@@ -574,6 +588,14 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
         users={users}
         settings={settings}
         onClose={() => setFinalViewCycle(null)}
+      />
+
+      <AddPastCycleModal
+        open={pastCycleModalOpen}
+        onClose={() => setPastCycleModalOpen(false)}
+        mainMeter={activeMainMeter}
+        users={users}
+        settings={settings}
       />
 
       <Modal

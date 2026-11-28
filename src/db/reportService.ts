@@ -1,5 +1,5 @@
 import { db } from './database';
-import { computeAmountAgorot } from '../utils/math';
+import { computeAmountAgorot, roundShekelByThreshold } from '../utils/math';
 import { formatCurrency, formatDateAr, formatKwh } from '../utils/format';
 import type { Cycle, Reading, Settings, User } from '../types/models';
 
@@ -105,7 +105,8 @@ export async function getCycleOrDateRangeReport(params: {
     const disc = adj?.discount_kwh_tenths ?? 0;
     const sur = adj?.surcharge_agorot ?? 0;
     const netKwh = Math.max(0, kwh - disc);
-    const amount = computeAmountAgorot(netKwh, rate) + sur;
+    const rawAmount = computeAmountAgorot(netKwh, rate) + sur;
+    const amount = cyc?.status === 'CLOSED' ? roundShekelByThreshold(rawAmount) : rawAmount;
 
     const prev = agg.get(uid) ?? {
       consumptionTenths: 0,
@@ -139,24 +140,29 @@ export async function getCycleOrDateRangeReport(params: {
     cycles.filter((c) => c.status === 'CLOSED').map((c) => c.id!)
   );
   const closedDueByUser = new Map<number, number>();
-  for (const r of allReadings) {
-    if (!closedCycleIds.has(r.cycle_id)) continue;
-    const cyc = cycleMap.get(r.cycle_id)!;
-    closedDueByUser.set(
-      r.user_id,
-      (closedDueByUser.get(r.user_id) ?? 0) +
-        computeAmountAgorot(r.consumption_tenths, cyc.kwh_price_agorot)
-    );
-  }
-  for (const adj of adjustments) {
-    if (!closedCycleIds.has(adj.cycle_id)) continue;
-    const cyc = cycleMap.get(adj.cycle_id)!;
-    const reallocValue = computeAmountAgorot(adj.reallocation_kwh_tenths ?? 0, cyc.kwh_price_agorot);
-    const discValue = computeAmountAgorot(adj.discount_kwh_tenths, cyc.kwh_price_agorot);
-    closedDueByUser.set(
-      adj.user_id,
-      (closedDueByUser.get(adj.user_id) ?? 0) + reallocValue - discValue + adj.surcharge_agorot
-    );
+  for (const cid of closedCycleIds) {
+    const cyc = cycleMap.get(cid)!;
+    const userKwhInCycle = new Map<number, number>();
+    for (const r of allReadings) {
+      if (r.cycle_id === cid) {
+        userKwhInCycle.set(r.user_id, (userKwhInCycle.get(r.user_id) ?? 0) + r.consumption_tenths);
+      }
+    }
+    const adjForCycle = adjustments.filter((a) => a.cycle_id === cid);
+    const adjMapCycle = new Map(adjForCycle.map((a) => [a.user_id, a]));
+    const uids = new Set<number>([...userKwhInCycle.keys(), ...adjMapCycle.keys()]);
+    for (const uid of uids) {
+      const rawKwh = userKwhInCycle.get(uid) ?? 0;
+      const adj = adjMapCycle.get(uid);
+      const kwh = Math.max(0, rawKwh + (adj?.reallocation_kwh_tenths ?? 0));
+      const disc = adj?.discount_kwh_tenths ?? 0;
+      const sur = adj?.surcharge_agorot ?? 0;
+      const netKwh = Math.max(0, kwh - disc);
+      const rounded = roundShekelByThreshold(
+        computeAmountAgorot(netKwh, cyc.kwh_price_agorot) + sur
+      );
+      closedDueByUser.set(uid, (closedDueByUser.get(uid) ?? 0) + rounded);
+    }
   }
 
   const paidByUser = new Map<number, number>();
@@ -273,7 +279,8 @@ export async function getUserFullStatement(userId: number): Promise<{
     if (kwh === 0 && disc === 0 && sur === 0) continue;
 
     const netKwh = Math.max(0, kwh - disc);
-    const netAmount = computeAmountAgorot(netKwh, c.kwh_price_agorot) + sur;
+    const rawNetAmount = computeAmountAgorot(netKwh, c.kwh_price_agorot) + sur;
+    const netAmount = c.status === 'CLOSED' ? roundShekelByThreshold(rawNetAmount) : rawNetAmount;
     if (c.status === 'CLOSED') {
       runningDue += netAmount;
     }
@@ -342,18 +349,20 @@ export function buildInvoiceMessage(params: {
 
   lines.push(`المستحق للدورة: ${formatCurrency(row.netAmountAgorot)} ${cur}`);
 
-  const prevCarry = isCycleClosed
-    ? row.cumulativeBalanceAgorot - row.netAmountAgorot
-    : row.cumulativeBalanceAgorot;
-  const totalDue = prevCarry + row.netAmountAgorot;
+  if (mode === 'DETAILED') {
+    const prevCarry = isCycleClosed
+      ? row.cumulativeBalanceAgorot - row.netAmountAgorot
+      : row.cumulativeBalanceAgorot;
+    const totalDue = prevCarry + row.netAmountAgorot;
 
-  if (prevCarry !== 0) {
-    lines.push(
-      prevCarry > 0
-        ? `مبلغ سابق مرحّل: ${formatCurrency(prevCarry)} ${cur}`
-        : `رصيد دائن سابق: ${formatCurrency(Math.abs(prevCarry))} ${cur}`
-    );
-    lines.push(`الإجمالي المطلوب: ${formatCurrency(totalDue)} ${cur}`);
+    if (prevCarry !== 0) {
+      lines.push(
+        prevCarry > 0
+          ? `مبلغ سابق مرحّل: ${formatCurrency(prevCarry)} ${cur}`
+          : `رصيد دائن سابق: ${formatCurrency(Math.abs(prevCarry))} ${cur}`
+      );
+      lines.push(`الإجمالي المطلوب: ${formatCurrency(totalDue)} ${cur}`);
+    }
   }
 
   return lines.join('\n');

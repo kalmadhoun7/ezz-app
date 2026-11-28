@@ -118,3 +118,59 @@ export function distributeProportionally(
   }
   return result;
 }
+
+/**
+ * Rounds an amount in integer agorot to the nearest whole shekel (100 agorot)
+ * using the 0.30 shekel threshold:
+ * - Fraction > 30 agorot (> 0.30 ILS) -> rounds UP (+100 agorot)
+ * - Fraction <= 30 agorot (<= 0.30 ILS) -> rounds DOWN (0 agorot)
+ */
+export function roundShekelByThreshold(agorot: number): number {
+  if (agorot < 0) {
+    return -roundShekelByThreshold(Math.abs(agorot));
+  }
+  const whole = Math.floor(agorot / 100) * 100;
+  const rem = agorot % 100;
+  return rem > 30 ? whole + 100 : whole;
+}
+
+/**
+ * Parses a decimal water meter string (up to 3 decimals, e.g. "15.254") into integer thousandths (15254).
+ */
+export function parseWaterToThousandths(value: string | number): number | null {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0) return null;
+    return Math.round(value * 1000);
+  }
+  const normalized = normalizeDigits(value).trim();
+  if (!normalized || !/^\d+(\.\d{0,4})?$/.test(normalized)) {
+    return null;
+  }
+  const [intPart, fracPart = ''] = normalized.split('.');
+  const padded = (fracPart + '0000').slice(0, 4);
+  const thousandths = Number(padded.slice(0, 3));
+  const roundUp = Number(padded[3]) >= 5 ? 1 : 0;
+  return Number(intPart) * 1000 + thousandths + roundUp;
+}
+
+/**
+ * Computes water price per cup (in integer agorot) from total electricity cost (agorot)
+ * and total water consumption (thousandths of a cup).
+ */
+export function computePricePerCupAgorot(
+  totalCostAgorot: number,
+  totalWaterThousandths: number
+): number {
+  if (totalWaterThousandths <= 0) return 0;
+  return Math.round((totalCostAgorot * 1000) / totalWaterThousandths);
+}
+
+/**
+ * Computes cost in integer agorot from water consumption in thousandths and price per cup in agorot.
+ */
+export function computeWaterAmountAgorot(
+  waterThousandths: number,
+  pricePerCupAgorot: number
+): number {
+  return Math.round((waterThousandths * pricePerCupAgorot) / 1000);
+}

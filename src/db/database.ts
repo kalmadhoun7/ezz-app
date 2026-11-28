@@ -11,6 +11,11 @@ import type {
   Reading,
   Settings,
   User,
+  WaterCycle,
+  WaterCycleResidentAdjustment,
+  WaterPayment,
+  WaterReading,
+  WaterResident,
 } from '../types/models';
 
 export class SmlDatabase extends Dexie {
@@ -23,6 +28,13 @@ export class SmlDatabase extends Dexie {
   cycle_user_adjustments!: EntityTable<CycleUserAdjustment, 'id'>;
   payments!: EntityTable<Payment, 'id'>;
   cycle_snapshots!: EntityTable<CycleSnapshot, 'id'>;
+
+  // Water module stores
+  water_residents!: EntityTable<WaterResident, 'id'>;
+  water_cycles!: EntityTable<WaterCycle, 'id'>;
+  water_readings!: EntityTable<WaterReading, 'id'>;
+  water_cycle_adjustments!: EntityTable<WaterCycleResidentAdjustment, 'id'>;
+  water_payments!: EntityTable<WaterPayment, 'id'>;
 
   constructor() {
     super('SharedMeterLedgerDB');
@@ -37,6 +49,23 @@ export class SmlDatabase extends Dexie {
       payments: '++id, user_id, cycle_id, payment_date',
       cycle_snapshots: '++id, cycle_id, snapshot_type',
     });
+
+    this.version(2).stores({
+      settings: 'id',
+      meters: '++id, type, parent_meter_id, default_user_id, is_active',
+      users: '++id, &name, is_active',
+      cycles: '++id, meter_id, status, start_date',
+      readings: '++id, cycle_id, meter_id, user_id, recorded_at, linked_sub_reading_id, sequence_order',
+      pending_gaps: '++id, cycle_id, meter_id, status, detected_at',
+      cycle_user_adjustments: '++id, cycle_id, user_id, [cycle_id+user_id]',
+      payments: '++id, user_id, cycle_id, payment_date',
+      cycle_snapshots: '++id, cycle_id, snapshot_type',
+      water_residents: '++id, &name, linked_electricity_user_id, is_active',
+      water_cycles: '++id, status, linked_electricity_cycle_id, start_date',
+      water_readings: '++id, water_cycle_id, resident_id, [water_cycle_id+resident_id], recorded_at',
+      water_cycle_adjustments: '++id, water_cycle_id, resident_id, [water_cycle_id+resident_id]',
+      water_payments: '++id, resident_id, water_cycle_id, payment_date',
+    });
   }
 }
 
@@ -46,18 +75,27 @@ export const db = new SmlDatabase();
  * Ensures default settings and an initial main meter exist on first launch.
  */
 export async function ensureInitialData(): Promise<void> {
-  await db.transaction('rw', [db.settings, db.meters, db.cycles, db.readings, db.pending_gaps], async () => {
-    const existingSettings = await db.settings.get(1);
-    if (!existingSettings) {
-      await db.settings.put({
-        id: 1,
-        default_kwh_price_agorot: 1000, // 10.00 ILS default
-        currency_symbol: 'شيكل',
-        anomaly_threshold_tenths: 1000, // 100.0 kWh
-        default_invoice_mode: 'COMPACT',
-        show_discount_by_default: false,
-      });
-    }
+  await db.transaction(
+    'rw',
+    [db.settings, db.meters, db.cycles, db.readings, db.pending_gaps, db.users],
+    async () => {
+      const existingSettings = await db.settings.get(1);
+      if (!existingSettings) {
+        await db.settings.put({
+          id: 1,
+          default_kwh_price_agorot: 1000, // 10.00 ILS default
+          currency_symbol: 'شيكل',
+          anomaly_threshold_tenths: 1000, // 100.0 kWh
+          default_invoice_mode: 'COMPACT',
+          show_discount_by_default: false,
+          water_source_electricity_user_id: null,
+        });
+      } else if (existingSettings.water_source_electricity_user_id === undefined) {
+        const haramain = await db.users.where('name').equals('عمارة الحرمين').first();
+        await db.settings.update(1, {
+          water_source_electricity_user_id: haramain?.id ?? null,
+        });
+      }
 
     const meterCount = await db.meters.count();
     if (meterCount === 0) {

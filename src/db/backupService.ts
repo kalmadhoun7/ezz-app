@@ -1,7 +1,7 @@
 import { db } from './database';
 
 export interface SmlBackupPayload {
-  version: 1;
+  version: 1 | 2;
   exported_at: string;
   tables: {
     settings: unknown[];
@@ -13,6 +13,11 @@ export interface SmlBackupPayload {
     cycle_user_adjustments: unknown[];
     payments: unknown[];
     cycle_snapshots: unknown[];
+    water_residents?: unknown[];
+    water_cycles?: unknown[];
+    water_readings?: unknown[];
+    water_cycle_adjustments?: unknown[];
+    water_payments?: unknown[];
   };
 }
 
@@ -42,6 +47,11 @@ export async function exportFullBackup(): Promise<SmlBackupPayload> {
     cycle_user_adjustments,
     payments,
     cycle_snapshots,
+    water_residents,
+    water_cycles,
+    water_readings,
+    water_cycle_adjustments,
+    water_payments,
   ] = await Promise.all([
     db.settings.toArray(),
     db.meters.toArray(),
@@ -52,10 +62,15 @@ export async function exportFullBackup(): Promise<SmlBackupPayload> {
     db.cycle_user_adjustments.toArray(),
     db.payments.toArray(),
     db.cycle_snapshots.toArray(),
+    db.water_residents.toArray(),
+    db.water_cycles.toArray(),
+    db.water_readings.toArray(),
+    db.water_cycle_adjustments.toArray(),
+    db.water_payments.toArray(),
   ]);
 
   return {
-    version: 1,
+    version: 2,
     exported_at: new Date().toISOString(),
     tables: {
       settings,
@@ -67,6 +82,11 @@ export async function exportFullBackup(): Promise<SmlBackupPayload> {
       cycle_user_adjustments,
       payments,
       cycle_snapshots,
+      water_residents,
+      water_cycles,
+      water_readings,
+      water_cycle_adjustments,
+      water_payments,
     },
   };
 }
@@ -77,7 +97,7 @@ export async function exportFullBackup(): Promise<SmlBackupPayload> {
 export function validateBackupPayload(data: unknown): data is SmlBackupPayload {
   if (!data || typeof data !== 'object') return false;
   const obj = data as Record<string, unknown>;
-  if (obj.version !== 1) return false;
+  if (obj.version !== 1 && obj.version !== 2) return false;
   if (!obj.tables || typeof obj.tables !== 'object') return false;
 
   const tables = obj.tables as Record<string, unknown>;
@@ -118,6 +138,11 @@ export async function restoreFullBackup(rawJson: string): Promise<void> {
       db.cycle_user_adjustments,
       db.payments,
       db.cycle_snapshots,
+      db.water_residents,
+      db.water_cycles,
+      db.water_readings,
+      db.water_cycle_adjustments,
+      db.water_payments,
     ],
     async () => {
       await Promise.all([
@@ -130,6 +155,11 @@ export async function restoreFullBackup(rawJson: string): Promise<void> {
         db.cycle_user_adjustments.clear(),
         db.payments.clear(),
         db.cycle_snapshots.clear(),
+        db.water_residents.clear(),
+        db.water_cycles.clear(),
+        db.water_readings.clear(),
+        db.water_cycle_adjustments.clear(),
+        db.water_payments.clear(),
       ]);
 
       if (tables.settings.length) await db.settings.bulkPut(tables.settings as never[]);
@@ -143,6 +173,16 @@ export async function restoreFullBackup(rawJson: string): Promise<void> {
       if (tables.payments.length) await db.payments.bulkPut(tables.payments as never[]);
       if (tables.cycle_snapshots.length)
         await db.cycle_snapshots.bulkPut(tables.cycle_snapshots as never[]);
+      if (tables.water_residents?.length)
+        await db.water_residents.bulkPut(tables.water_residents as never[]);
+      if (tables.water_cycles?.length)
+        await db.water_cycles.bulkPut(tables.water_cycles as never[]);
+      if (tables.water_readings?.length)
+        await db.water_readings.bulkPut(tables.water_readings as never[]);
+      if (tables.water_cycle_adjustments?.length)
+        await db.water_cycle_adjustments.bulkPut(tables.water_cycle_adjustments as never[]);
+      if (tables.water_payments?.length)
+        await db.water_payments.bulkPut(tables.water_payments as never[]);
     }
   );
 }

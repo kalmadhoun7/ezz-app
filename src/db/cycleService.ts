@@ -1,5 +1,6 @@
 import { db } from './database';
 import { getSettings } from './settingsService';
+import { deriveWaterCycleTitle } from './waterService';
 import { formatDateSlash } from '../utils/format';
 import type { Cycle } from '../types/models';
 
@@ -16,7 +17,114 @@ export async function getCyclesForMeter(mainMeterId: number): Promise<Cycle[]> {
 export async function updateCycleTitle(cycleId: number, title: string): Promise<void> {
   const trimmed = title.trim();
   if (!trimmed) throw new Error('اسم الدورة لا يمكن أن يكون فارغاً');
-  await db.cycles.update(cycleId, { title: trimmed });
+  await db.transaction('rw', [db.cycles, db.water_cycles], async () => {
+    await db.cycles.update(cycleId, { title: trimmed });
+    const linkedWaterCycles = await db.water_cycles
+      .filter((wc) => wc.linked_electricity_cycle_id === cycleId)
+      .toArray();
+    for (const wc of linkedWaterCycles) {
+      if (wc.id !== undefined) {
+        await db.water_cycles.update(wc.id, {
+          title: deriveWaterCycleTitle(trimmed),
+        });
+      }
+    }
+  });
+}
+
+export async function createHistoricalClosedCycle(input: {
+  meter_id: number;
+  title?: string;
+  start_date: string;
+  end_date: string;
+  opening_reading_tenths: number;
+  closing_reading_tenths: number;
+  kwh_price_agorot: number;
+  bill_amount_agorot: number;
+  userEntries: {
+    user_id: number;
+    kwh_tenths: number;
+    discount_kwh_tenths: number;
+  }[];
+}): Promise<number> {
+  if (input.closing_reading_tenths < input.opening_reading_tenths) {
+    throw new Error('القراءة الختامية لا يمكن أن تكون أقل من القراءة الافتتاحية');
+  }
+  return db.transaction(
+    'rw',
+    [db.cycles, db.readings, db.cycle_user_adjustments, db.cycle_snapshots],
+    async () => {
+      const title =
+        input.title?.trim() ||
+        `دورة "${formatDateSlash(input.start_date)} - ${formatDateSlash(input.end_date)}"`;
+      const billKwh = input.closing_reading_tenths - input.opening_reading_tenths;
+
+      const cycleId = (await db.cycles.add({
+        meter_id: input.meter_id,
+        title,
+        start_date: input.start_date,
+        end_date: input.end_date,
+        opening_reading_tenths: input.opening_reading_tenths,
+        closing_reading_tenths: input.closing_reading_tenths,
+        kwh_price_agorot: input.kwh_price_agorot,
+        status: 'CLOSED',
+        bill_prev_tenths: input.opening_reading_tenths,
+        bill_curr_tenths: input.closing_reading_tenths,
+        bill_kwh_tenths: billKwh,
+        bill_amount_agorot: input.bill_amount_agorot,
+        unallocated_loss_tenths: 0,
+        surcharge_agorot: 0,
+        closed_at: new Date().toISOString(),
+      })) as number;
+
+      let cursor = input.opening_reading_tenths;
+      let seq = 1;
+      const createdReadings = [];
+
+      for (const entry of input.userEntries) {
+        if (entry.kwh_tenths > 0) {
+          const prev = cursor;
+          const curr = prev + entry.kwh_tenths;
+          cursor = curr;
+          const rec = {
+            cycle_id: cycleId,
+            meter_id: input.meter_id,
+            user_id: entry.user_id,
+            prev_reading_tenths: prev,
+            curr_reading_tenths: curr,
+            consumption_tenths: entry.kwh_tenths,
+            recorded_at: input.end_date,
+            notes: '',
+            linked_sub_reading_id: null,
+            is_system_generated_from_loss: false,
+            sequence_order: seq++,
+          };
+          const rid = (await db.readings.add(rec)) as number;
+          createdReadings.push({ ...rec, id: rid });
+        }
+        if (entry.discount_kwh_tenths > 0) {
+          await db.cycle_user_adjustments.add({
+            cycle_id: cycleId,
+            user_id: entry.user_id,
+            discount_kwh_tenths: entry.discount_kwh_tenths,
+            surcharge_agorot: 0,
+          });
+        }
+      }
+
+      await db.cycle_snapshots.add({
+        cycle_id: cycleId,
+        snapshot_type: 'PRE_CLOSE_ORIGINAL',
+        payload_json: JSON.stringify({
+          readings: createdReadings,
+          pending_gaps: [],
+        }),
+        created_at: new Date().toISOString(),
+      });
+
+      return cycleId;
+    }
+  );
 }
 
 export async function getSuggestedOpeningReading(mainMeterId: number): Promise<number> {

@@ -1,8 +1,10 @@
 import { db } from './database';
+import { deriveWaterCycleTitle } from './waterService';
 import { getSettings } from './settingsService';
 import { agorotToKwhTenths, computeAmountAgorot } from '../utils/math';
 import { formatDateSlash } from '../utils/format';
 import type {
+  CycleClosingDraft,
   CycleSnapshotPayload,
   Reading,
 } from '../types/models';
@@ -401,6 +403,7 @@ export async function executeCloseCycle(input: CloseCycleInput): Promise<{
       db.cycle_user_adjustments,
       db.meters,
       db.settings,
+      db.water_cycles,
     ],
     async () => {
       const cycle = await db.cycles.get(input.cycleId);
@@ -429,12 +432,43 @@ export async function executeCloseCycle(input: CloseCycleInput): Promise<{
         input.billCurrTenths
       );
 
+      const totalDiscountKwhDraft = Object.values(input.userDiscountKwh).reduce(
+        (s, v) => s + (v || 0),
+        0
+      );
       const snapshotPayload: CycleSnapshotPayload = {
         readings: mainReadings.map((r) => ({ ...r })),
         pending_gaps: pendingGaps.map((g) => ({ ...g })),
         carried_over_reading_ids: [],
         split_reading_info: [],
+        closing_draft: {
+          billPrevTenths: input.billPrevTenths,
+          billCurrTenths: input.billCurrTenths,
+          billAmountAgorot: input.billAmountAgorot,
+          endDate: input.endDate,
+          userLossAllocations: { ...input.userLossAllocations },
+          transferSourceUserId: input.kwhTransfer?.sourceUserId ?? 0,
+          userTransfers: { ...(input.kwhTransfer?.transfers ?? {}) },
+          transferMode: input.kwhTransfer?.mode ?? 'SHIFT_READINGS',
+          discountKwhTenths: totalDiscountKwhDraft,
+          userDiscountKwh: { ...input.userDiscountKwh },
+          surchargeMode:
+            input.surchargeMode === 'DISTRIBUTE_SURCHARGE'
+              ? 'DISTRIBUTE_SURCHARGE'
+              : 'RECALCULATE_RATE',
+          userSurchargesAgorot: { ...(input.userSurchargesAgorot ?? {}) },
+        },
       };
+
+      // Clear any previous REOPEN_DRAFT snapshots for this cycle before closing
+      const oldDrafts = await db.cycle_snapshots
+        .where('cycle_id')
+        .equals(cycle.id!)
+        .filter((s) => s.snapshot_type === 'REOPEN_DRAFT')
+        .toArray();
+      for (const d of oldDrafts) {
+        if (d.id !== undefined) await db.cycle_snapshots.delete(d.id);
+      }
 
       // 2. Prepare next cycle (will receive any carried-over / split readings)
       const settings = await getSettings();
@@ -711,9 +745,10 @@ export async function executeCloseCycle(input: CloseCycleInput): Promise<{
       }
 
       // 8. Close the cycle
+      const closedTitle = `دورة "${formatDateSlash(cycle.start_date)} - ${formatDateSlash(input.endDate)}"`;
       await db.cycles.update(cycle.id!, {
         status: 'CLOSED',
-        title: `دورة "${formatDateSlash(cycle.start_date)} - ${formatDateSlash(input.endDate)}"`,
+        title: closedTitle,
         end_date: input.endDate,
         opening_reading_tenths: input.billPrevTenths,
         closing_reading_tenths: input.billCurrTenths,
@@ -726,6 +761,17 @@ export async function executeCloseCycle(input: CloseCycleInput): Promise<{
         surcharge_agorot: surchargeAgorot,
         closed_at: new Date().toISOString(),
       });
+
+      const linkedWaterCycles = await db.water_cycles
+        .filter((wc) => wc.linked_electricity_cycle_id === cycle.id!)
+        .toArray();
+      for (const wc of linkedWaterCycles) {
+        if (wc.id !== undefined) {
+          await db.water_cycles.update(wc.id, {
+            title: deriveWaterCycleTitle(closedTitle),
+          });
+        }
+      }
 
       return { nextCycleId };
     }
@@ -747,6 +793,19 @@ export async function getPreCloseSnapshot(
   return JSON.parse(snap.payload_json) as CycleSnapshotPayload;
 }
 
+export async function getReopenDraft(
+  cycleId: number
+): Promise<CycleClosingDraft | null> {
+  const snap = await db.cycle_snapshots
+    .where('cycle_id')
+    .equals(cycleId)
+    .filter((s) => s.snapshot_type === 'REOPEN_DRAFT')
+    .first();
+  if (!snap) return null;
+  const payload = JSON.parse(snap.payload_json) as CycleSnapshotPayload;
+  return payload.closing_draft ?? null;
+}
+
 /**
  * Reopens a CLOSED cycle cleanly by restoring readings & pending_gaps from PRE_CLOSE_ORIGINAL,
  * reversing any carried-over/split readings from the subsequent OPEN cycle, and deleting
@@ -761,6 +820,7 @@ export async function reopenCycle(cycleId: number): Promise<void> {
       db.pending_gaps,
       db.cycle_snapshots,
       db.cycle_user_adjustments,
+      db.water_cycles,
     ],
     async () => {
       const cycle = await db.cycles.get(cycleId);
@@ -845,14 +905,35 @@ export async function reopenCycle(cycleId: number): Promise<void> {
         await db.pending_gaps.put({ ...origGap });
       }
 
-      // Clear adjustments and snapshot
+      // Clear adjustments and snapshot, preserving closing_draft as REOPEN_DRAFT
       await db.cycle_user_adjustments.where('cycle_id').equals(cycleId).delete();
+      const oldDrafts = await db.cycle_snapshots
+        .where('cycle_id')
+        .equals(cycleId)
+        .filter((s) => s.snapshot_type === 'REOPEN_DRAFT')
+        .toArray();
+      for (const d of oldDrafts) {
+        if (d.id !== undefined) await db.cycle_snapshots.delete(d.id);
+      }
+      if (payload.closing_draft) {
+        await db.cycle_snapshots.add({
+          cycle_id: cycleId,
+          snapshot_type: 'REOPEN_DRAFT',
+          payload_json: JSON.stringify({
+            readings: [],
+            pending_gaps: [],
+            closing_draft: payload.closing_draft,
+          } satisfies CycleSnapshotPayload),
+          created_at: new Date().toISOString(),
+        });
+      }
       if (snap.id !== undefined) await db.cycle_snapshots.delete(snap.id);
 
       // Set cycle back to OPEN
+      const reopenedTitle = `دورة "${formatDateSlash(cycle.start_date)}"`;
       await db.cycles.update(cycleId, {
         status: 'OPEN',
-        title: `دورة "${formatDateSlash(cycle.start_date)}"`,
+        title: reopenedTitle,
         end_date: null,
         closing_reading_tenths: null,
         bill_prev_tenths: null,
@@ -863,6 +944,17 @@ export async function reopenCycle(cycleId: number): Promise<void> {
         surcharge_agorot: 0,
         closed_at: null,
       });
+
+      const linkedWaterCycles = await db.water_cycles
+        .filter((wc) => wc.linked_electricity_cycle_id === cycleId)
+        .toArray();
+      for (const wc of linkedWaterCycles) {
+        if (wc.id !== undefined) {
+          await db.water_cycles.update(wc.id, {
+            title: deriveWaterCycleTitle(reopenedTitle),
+          });
+        }
+      }
     }
   );
 }

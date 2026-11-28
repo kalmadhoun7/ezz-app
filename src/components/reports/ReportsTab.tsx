@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Copy,
   FileSpreadsheet,
@@ -20,12 +20,22 @@ import {
 import { exportHtmlPdfReport, exportXlsxWorkbook } from '../../utils/export';
 import { formatCurrency, formatDateAr, formatKwh } from '../../utils/format';
 import { parseKwhToTenths } from '../../utils/math';
-import type { Cycle, Meter, Reading, Settings, User } from '../../types/models';
+import type {
+  Cycle,
+  Meter,
+  Reading,
+  Settings,
+  User,
+  WaterCycle,
+  WaterResident,
+} from '../../types/models';
 
 interface ReportsTabProps {
   activeMainMeter: Meter | undefined;
   cycles: Cycle[];
   users: User[];
+  waterResidents?: WaterResident[];
+  waterCycles?: WaterCycle[];
   settings: Settings;
 }
 
@@ -33,6 +43,8 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
   activeMainMeter,
   cycles,
   users,
+  waterResidents = [],
+  waterCycles = [],
   settings,
 }) => {
   const [queryMode, setQueryMode] = useState<'cycle' | 'range' | 'statement'>('cycle');
@@ -42,6 +54,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
     settings.default_invoice_mode
   );
   const [showDiscount, setShowDiscount] = useState(settings.show_discount_by_default);
+  const [showCycleBillDetails, setShowCycleBillDetails] = useState(false);
   const [copiedUserId, setCopiedUserId] = useState<number | null>(null);
 
   // Mode 1: Cycle / Date Range
@@ -113,6 +126,122 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
     });
   }, [queryMode, statementUserId]);
 
+  const linkedWaterElecUserIds = useMemo(
+    () =>
+      new Set(
+        waterResidents
+          .map((r) => r.linked_electricity_user_id)
+          .filter((id): id is number => id !== null)
+      ),
+    [waterResidents]
+  );
+
+  const electricityOnlyUsers = useMemo(
+    () => users.filter((u) => !u.id || !linkedWaterElecUserIds.has(u.id)),
+    [users, linkedWaterElecUserIds]
+  );
+
+  const visibleCycleRows = useMemo(
+    () => cycleRows.filter((r) => !linkedWaterElecUserIds.has(r.userId)),
+    [cycleRows, linkedWaterElecUserIds]
+  );
+
+  const internalElecSummaryRow = useMemo(() => {
+    const internalRows = cycleRows.filter(
+      (r) =>
+        linkedWaterElecUserIds.has(r.userId) &&
+        r.userId !== settings.water_source_electricity_user_id
+    );
+    if (internalRows.length === 0) return null;
+    return {
+      count: internalRows.length,
+      consumptionTenths: internalRows.reduce((s, r) => s + r.consumptionTenths, 0),
+      discountKwhTenths: internalRows.reduce((s, r) => s + r.discountKwhTenths, 0),
+      netAmountAgorot: internalRows.reduce((s, r) => s + r.netAmountAgorot, 0),
+      cumulativeBalanceAgorot: internalRows.reduce(
+        (s, r) => s + r.cumulativeBalanceAgorot,
+        0
+      ),
+    };
+  }, [cycleRows, linkedWaterElecUserIds, settings.water_source_electricity_user_id]);
+
+  const cycleReconciliation = useMemo(() => {
+    const sourceId = settings.water_source_electricity_user_id;
+    const externalTotalAgorot = cycleRows
+      .filter((r) => r.userId !== sourceId && !linkedWaterElecUserIds.has(r.userId))
+      .reduce((s, r) => s + r.netAmountAgorot, 0);
+    const internalElecTotalAgorot = internalElecSummaryRow?.netAmountAgorot ?? 0;
+
+    const linkedWaterCycle = activeCycleObj?.id
+      ? waterCycles.find((wc) => wc.linked_electricity_cycle_id === activeCycleObj.id)
+      : undefined;
+    const buildingElecRow = sourceId
+      ? cycleRows.find((r) => r.userId === sourceId)
+      : undefined;
+
+    const hasClosedWaterCycle =
+      linkedWaterCycle?.status === 'CLOSED' &&
+      linkedWaterCycle.total_collected_final_agorot !== undefined;
+
+    const internalWaterTotalAgorot = hasClosedWaterCycle
+      ? Math.max(
+          0,
+          (linkedWaterCycle!.total_collected_final_agorot ?? 0) - internalElecTotalAgorot
+        )
+      : buildingElecRow?.netAmountAgorot ?? 0;
+
+    const totalCollectedAgorot = hasClosedWaterCycle
+      ? externalTotalAgorot + (linkedWaterCycle!.total_collected_final_agorot ?? 0)
+      : externalTotalAgorot + internalElecTotalAgorot + internalWaterTotalAgorot;
+
+    const distributorBillAgorot =
+      activeCycleObj?.bill_amount_agorot ??
+      cycleRows.reduce((s, r) => s + r.netAmountAgorot, 0);
+    const diffAgorot = totalCollectedAgorot - distributorBillAgorot;
+
+    return {
+      externalTotalAgorot,
+      internalElecTotalAgorot,
+      internalWaterTotalAgorot,
+      totalCollectedAgorot,
+      distributorBillAgorot,
+      diffAgorot,
+      hasClosedWaterCycle,
+    };
+  }, [
+    cycleRows,
+    linkedWaterElecUserIds,
+    settings.water_source_electricity_user_id,
+    internalElecSummaryRow,
+    activeCycleObj,
+    waterCycles,
+  ]);
+
+  const effectiveVisibleCycleRows = useMemo(() => {
+    const sourceId = settings.water_source_electricity_user_id;
+    if (!cycleReconciliation.hasClosedWaterCycle || !sourceId) {
+      return visibleCycleRows;
+    }
+    return visibleCycleRows.map((r) =>
+      r.userId === sourceId
+        ? {
+            ...r,
+            netAmountAgorot: cycleReconciliation.internalWaterTotalAgorot,
+          }
+        : r
+    );
+  }, [
+    visibleCycleRows,
+    cycleReconciliation.hasClosedWaterCycle,
+    cycleReconciliation.internalWaterTotalAgorot,
+    settings.water_source_electricity_user_id,
+  ]);
+
+  const visibleRangeRows = useMemo(
+    () => rangeRows.filter((r) => !linkedWaterElecUserIds.has(r.userId)),
+    [rangeRows, linkedWaterElecUserIds]
+  );
+
   const userMap = new Map(users.map((u) => [u.id!, u.name]));
 
   const getMessageForRow = (row: UserCycleReportRow) =>
@@ -150,25 +279,46 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       ...(isDetailed ? ['السحب (ك.و)'] : []),
       ...(isDetailed && showDiscount ? ['الخصم (ك.و)'] : []),
       `صافي الدورة (${settings.currency_symbol})`,
-      `الرصيد التراكمي (${settings.currency_symbol})`,
+      ...(isDetailed ? [`الرصيد التراكمي (${settings.currency_symbol})`] : []),
     ];
-    const rows = cycleRows.map((r) => [
+    const rows = effectiveVisibleCycleRows.map((r) => [
       r.userName,
       ...(isDetailed ? [formatKwh(r.consumptionTenths)] : []),
       ...(isDetailed && showDiscount ? [formatKwh(r.discountKwhTenths)] : []),
       formatCurrency(r.netAmountAgorot),
-      formatCurrency(r.cumulativeBalanceAgorot),
+      ...(isDetailed ? [formatCurrency(r.cumulativeBalanceAgorot)] : []),
     ]);
-    const sumKwh = cycleRows.reduce((s, r) => s + r.consumptionTenths, 0);
-    const sumDisc = cycleRows.reduce((s, r) => s + r.discountKwhTenths, 0);
-    const sumNet = cycleRows.reduce((s, r) => s + r.netAmountAgorot, 0);
-    const sumBal = cycleRows.reduce((s, r) => s + r.cumulativeBalanceAgorot, 0);
+    if (internalElecSummaryRow) {
+      rows.push([
+        `خارجي سكان العمارة (${internalElecSummaryRow.count})`,
+        ...(isDetailed ? [formatKwh(internalElecSummaryRow.consumptionTenths)] : []),
+        ...(isDetailed && showDiscount
+          ? [formatKwh(internalElecSummaryRow.discountKwhTenths)]
+          : []),
+        formatCurrency(internalElecSummaryRow.netAmountAgorot),
+        ...(isDetailed
+          ? [formatCurrency(internalElecSummaryRow.cumulativeBalanceAgorot)]
+          : []),
+      ]);
+    }
+    const sumKwh =
+      effectiveVisibleCycleRows.reduce((s, r) => s + r.consumptionTenths, 0) +
+      (internalElecSummaryRow?.consumptionTenths ?? 0);
+    const sumDisc =
+      effectiveVisibleCycleRows.reduce((s, r) => s + r.discountKwhTenths, 0) +
+      (internalElecSummaryRow?.discountKwhTenths ?? 0);
+    const sumNet =
+      effectiveVisibleCycleRows.reduce((s, r) => s + r.netAmountAgorot, 0) +
+      (internalElecSummaryRow?.netAmountAgorot ?? 0);
+    const sumBal =
+      effectiveVisibleCycleRows.reduce((s, r) => s + r.cumulativeBalanceAgorot, 0) +
+      (internalElecSummaryRow?.cumulativeBalanceAgorot ?? 0);
     const totalsRow = [
       'المجموع',
       ...(isDetailed ? [formatKwh(sumKwh)] : []),
       ...(isDetailed && showDiscount ? [formatKwh(sumDisc)] : []),
       formatCurrency(sumNet),
-      formatCurrency(sumBal),
+      ...(isDetailed ? [formatCurrency(sumBal)] : []),
     ];
     return { headers, rows, totalsRow, sumKwh, sumNet };
   };
@@ -176,18 +326,45 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
   const handleExportCyclePdf = () => {
     const { headers, rows, totalsRow, sumKwh, sumNet } = buildCycleTableData();
     const cycleTitle = activeCycleObj?.title ?? 'تقرير الفترة';
-    const period =
-      activeCycleObj?.start_date
-        ? `${formatDateAr(activeCycleObj.start_date)}${
-            activeCycleObj.end_date ? ` — ${formatDateAr(activeCycleObj.end_date)}` : ''
-          }`
-        : undefined;
 
     exportHtmlPdfReport({
+      topTitle: 'تقرير مالي - عمارة الحرمين',
       title: `تقرير ${cycleTitle}`,
       subtitle: activeMainMeter ? `العداد: ${activeMainMeter.name}` : undefined,
       meta: [
-        ...(period ? [{ label: 'الفترة', value: period }] : []),
+        ...(showCycleBillDetails && activeCycleObj
+          ? [
+              {
+                label: 'القراءة السابقة للدورة',
+                value: `${formatKwh(
+                  activeCycleObj.bill_prev_tenths ?? activeCycleObj.opening_reading_tenths
+                )} ك.و`,
+              },
+              {
+                label: 'القراءة الحالية للدورة',
+                value:
+                  activeCycleObj.bill_curr_tenths != null
+                    ? `${formatKwh(activeCycleObj.bill_curr_tenths)} ك.و`
+                    : '—',
+              },
+              {
+                label: 'كيلوات الفاتورة',
+                value:
+                  activeCycleObj.bill_kwh_tenths != null
+                    ? `${formatKwh(activeCycleObj.bill_kwh_tenths)} ك.و`
+                    : '—',
+              },
+              {
+                label: 'قيمة الفاتورة',
+                value:
+                  activeCycleObj.bill_amount_agorot != null
+                    ? `${formatCurrency(activeCycleObj.bill_amount_agorot)} ${
+                        settings.currency_symbol
+                      }`
+                    : '—',
+              },
+            ]
+          : []),
         ...(isDetailed && activeCycleObj
           ? [
               {
@@ -260,14 +437,14 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       ...(isDetailed ? ['السحب (ك.و)'] : []),
       ...(isDetailed && showDiscount ? ['الخصم (ك.و)'] : []),
       `المستحق (${settings.currency_symbol})`,
-      `التراكمي (${settings.currency_symbol})`,
+      ...(isDetailed ? [`التراكمي (${settings.currency_symbol})`] : []),
     ];
     const rows = statementData.rows.map((r) => [
       r.cycleTitle,
       ...(isDetailed ? [formatKwh(r.consumptionTenths)] : []),
       ...(isDetailed && showDiscount ? [formatKwh(r.discountKwhTenths)] : []),
       formatCurrency(r.netAmountAgorot),
-      formatCurrency(r.cumulativeDueAfterCycleAgorot),
+      ...(isDetailed ? [formatCurrency(r.cumulativeDueAfterCycleAgorot)] : []),
     ]);
     const sumKwh = statementData.rows.reduce((s, r) => s + r.consumptionTenths, 0);
     const sumDisc = statementData.rows.reduce((s, r) => s + r.discountKwhTenths, 0);
@@ -292,7 +469,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
         ...(isDetailed ? [formatKwh(sumKwh)] : []),
         ...(isDetailed && showDiscount ? [formatKwh(sumDisc)] : []),
         formatCurrency(sumNet),
-        formatCurrency(statementData.finalBalanceAgorot),
+        ...(isDetailed ? [formatCurrency(statementData.finalBalanceAgorot)] : []),
       ],
     });
   };
@@ -359,16 +536,26 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
             </button>
           </div>
         </div>
-        {invoiceMode === 'DETAILED' && (
+        <div className="flex flex-wrap items-center gap-4">
           <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
             <input
               type="checkbox"
-              checked={showDiscount}
-              onChange={(e) => setShowDiscount(e.target.checked)}
+              checked={showCycleBillDetails}
+              onChange={(e) => setShowCycleBillDetails(e.target.checked)}
             />
-            <span>إظهار تفاصيل خصم الكيلوات</span>
+            <span>إظهار القراءة السابقة والحالية وقيمة الفاتورة</span>
           </label>
-        )}
+          {invoiceMode === 'DETAILED' && (
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={showDiscount}
+                onChange={(e) => setShowDiscount(e.target.checked)}
+              />
+              <span>إظهار تفاصيل خصم الكيلوات</span>
+            </label>
+          )}
+        </div>
       </div>
 
       {/* MODE 1: CYCLE / DATE RANGE */}
@@ -407,7 +594,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               </div>
             )}
 
-            {cycleRows.length > 0 && (
+            {visibleCycleRows.length > 0 && (
               <div className="flex gap-2 pt-1">
                 <button
                   type="button"
@@ -429,13 +616,111 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
             )}
           </div>
 
-          {cycleRows.length === 0 ? (
+          {cycleRows.length > 0 && (
+            <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs text-xs">
+              {showCycleBillDetails && activeCycleObj && (
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-2.5 text-center tabular-nums sm:grid-cols-4">
+                  <div>
+                    <p className="text-[11px] text-slate-500">القراءة السابقة</p>
+                    <p className="font-bold text-slate-900">
+                      {formatKwh(
+                        activeCycleObj.bill_prev_tenths ??
+                          activeCycleObj.opening_reading_tenths
+                      )}{' '}
+                      ك.و
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-slate-500">القراءة الحالية</p>
+                    <p className="font-bold text-slate-900">
+                      {activeCycleObj.bill_curr_tenths != null
+                        ? `${formatKwh(activeCycleObj.bill_curr_tenths)} ك.و`
+                        : '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-slate-500">كيلوات الفاتورة</p>
+                    <p className="font-bold text-slate-900">
+                      {activeCycleObj.bill_kwh_tenths != null
+                        ? `${formatKwh(activeCycleObj.bill_kwh_tenths)} ك.و`
+                        : '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-slate-500">قيمة الفاتورة</p>
+                    <p className="font-bold text-teal-800">
+                      {activeCycleObj.bill_amount_agorot != null
+                        ? `${formatCurrency(activeCycleObj.bill_amount_agorot)} ${
+                            settings.currency_symbol
+                          }`
+                        : '—'}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2 tabular-nums sm:grid-cols-4">
+                <div className="rounded-xl bg-slate-50 p-2.5">
+                  <p className="text-[11px] text-slate-500">المستخدمون الخارجون</p>
+                  <p className="font-bold text-slate-900">
+                    {formatCurrency(cycleReconciliation.externalTotalAgorot)}{' '}
+                    {settings.currency_symbol}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-2.5">
+                  <p className="text-[11px] text-slate-500">
+                    الداخلون للكهرباء (خارجي السكان)
+                  </p>
+                  <p className="font-bold text-slate-900">
+                    {formatCurrency(cycleReconciliation.internalElecTotalAgorot)}{' '}
+                    {settings.currency_symbol}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-2.5">
+                  <p className="text-[11px] text-slate-500">
+                    الداخلون للمياه
+                    {cycleReconciliation.hasClosedWaterCycle ? ' (مغلقة)' : ' (كهرباء العمارة)'}
+                  </p>
+                  <p className="font-bold text-sky-800">
+                    {formatCurrency(cycleReconciliation.internalWaterTotalAgorot)}{' '}
+                    {settings.currency_symbol}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-900 p-2.5 text-white">
+                  <p className="text-[11px] text-slate-300">إجمالي المستحقات / الفاتورة</p>
+                  <p className="font-bold">
+                    {formatCurrency(cycleReconciliation.totalCollectedAgorot)} /{' '}
+                    {formatCurrency(cycleReconciliation.distributorBillAgorot)}{' '}
+                    {settings.currency_symbol}
+                  </p>
+                </div>
+              </div>
+
+              {cycleReconciliation.diffAgorot < 0 ? (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 font-bold text-rose-800 tabular-nums">
+                  تحذير: يوجد عجز في تغطية فاتورة موزع الكهرباء بقيمة{' '}
+                  {formatCurrency(Math.abs(cycleReconciliation.diffAgorot))}{' '}
+                  {settings.currency_symbol}.
+                </div>
+              ) : (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 font-bold text-emerald-800 tabular-nums">
+                  {cycleReconciliation.diffAgorot > 0
+                    ? `فائض عن فاتورة موزع الكهرباء: ${formatCurrency(
+                        cycleReconciliation.diffAgorot
+                      )} ${settings.currency_symbol}`
+                    : 'إجمالي المستحقات متطابق تماماً مع فاتورة موزع الكهرباء.'}
+                </div>
+              )}
+            </div>
+          )}
+
+          {effectiveVisibleCycleRows.length === 0 && !internalElecSummaryRow ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-5 text-center text-xs text-slate-500">
               لا توجد بيانات مطابقة للعرض.
             </div>
           ) : (
             <div className="space-y-2">
-              {cycleRows.map((row) => {
+              {effectiveVisibleCycleRows.map((row) => {
                 const waUrl = row.whatsappPhone
                   ? `https://wa.me/${row.whatsappPhone.replace(/[^\d]/g, '')}?text=${encodeURIComponent(
                       getMessageForRow(row)
@@ -464,16 +749,18 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                         <p className="text-sm font-bold tabular-nums text-teal-800">
                           {formatCurrency(row.netAmountAgorot)} {settings.currency_symbol}
                         </p>
-                        <p
-                          className={`text-[11px] font-bold tabular-nums ${
-                            row.cumulativeBalanceAgorot > 0
-                              ? 'text-rose-600'
-                              : 'text-emerald-600'
-                          }`}
-                        >
-                          الرصيد: {formatCurrency(row.cumulativeBalanceAgorot)}{' '}
-                          {settings.currency_symbol}
-                        </p>
+                        {isDetailed && (
+                          <p
+                            className={`text-[11px] font-bold tabular-nums ${
+                              row.cumulativeBalanceAgorot > 0
+                                ? 'text-rose-600'
+                                : 'text-emerald-600'
+                            }`}
+                          >
+                            الرصيد: {formatCurrency(row.cumulativeBalanceAgorot)}{' '}
+                            {settings.currency_symbol}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -521,6 +808,41 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                   </div>
                 );
               })}
+
+              {internalElecSummaryRow && (
+                <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 shadow-2xs">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="text-sm font-bold text-sky-950">
+                        خارجي سكان العمارة ({internalElecSummaryRow.count} مشترك)
+                      </h4>
+                      {invoiceMode === 'DETAILED' && (
+                        <p className="text-xs font-semibold tabular-nums text-sky-800">
+                          السحب: {formatKwh(internalElecSummaryRow.consumptionTenths)} ك.و
+                          {showDiscount && internalElecSummaryRow.discountKwhTenths > 0
+                            ? ` • خصم: ${formatKwh(
+                                internalElecSummaryRow.discountKwhTenths
+                              )} ك.و`
+                            : ''}
+                        </p>
+                      )}
+                    </div>
+                    <div className="text-left tabular-nums">
+                      <p className="text-sm font-bold text-sky-900">
+                        {formatCurrency(internalElecSummaryRow.netAmountAgorot)}{' '}
+                        {settings.currency_symbol}
+                      </p>
+                      {isDetailed && (
+                        <p className="text-[11px] font-bold text-slate-600">
+                          الرصيد:{' '}
+                          {formatCurrency(internalElecSummaryRow.cumulativeBalanceAgorot)}{' '}
+                          {settings.currency_symbol}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -546,13 +868,13 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
             />
           </div>
 
-          {rangeRows.length === 0 ? (
+          {visibleRangeRows.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-5 text-center text-xs text-slate-500">
               أدخل نطاق قراءات صالحاً لعرض الاستهلاك.
             </div>
           ) : (
             <div className="space-y-2">
-              {rangeRows.map((r) => (
+              {visibleRangeRows.map((r) => (
                 <div
                   key={r.userId}
                   className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-3.5"
@@ -582,7 +904,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               onChange={(e) => setStatementUserId(Number(e.target.value))}
               className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold"
             >
-              {users.map((u) => (
+              {electricityOnlyUsers.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.name}
                 </option>

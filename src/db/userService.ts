@@ -1,6 +1,6 @@
 import { db } from './database';
 import type { User } from '../types/models';
-import { computeAmountAgorot } from '../utils/math';
+import { computeAmountAgorot, roundShekelByThreshold } from '../utils/math';
 
 export async function getAllUsers(includeArchived = false): Promise<User[]> {
   const all = await db.users.toArray();
@@ -35,22 +35,45 @@ export async function updateUser(
   id: number,
   updates: Partial<Pick<User, 'name' | 'whatsapp_phone' | 'notes' | 'is_active'>>
 ): Promise<void> {
-  if (updates.name !== undefined) {
-    const trimmed = updates.name.trim();
-    if (!trimmed) throw new Error('اسم المستخدم مطلوب');
-    const existing = await db.users.where('name').equals(trimmed).first();
-    if (existing && existing.id !== id) {
-      throw new Error('يوجد مستخدم آخر بنفس الاسم');
+  return db.transaction('rw', [db.users, db.water_residents], async () => {
+    const existingUser = await db.users.get(id);
+    if (!existingUser) throw new Error('المستخدم غير موجود');
+
+    if (updates.name !== undefined) {
+      const trimmed = updates.name.trim();
+      if (!trimmed) throw new Error('اسم المستخدم مطلوب');
+      const existing = await db.users.where('name').equals(trimmed).first();
+      if (existing && existing.id !== id) {
+        throw new Error('يوجد مستخدم آخر بنفس الاسم');
+      }
+      updates.name = trimmed;
     }
-    updates.name = trimmed;
-  }
-  await db.users.update(id, {
-    ...updates,
-    whatsapp_phone:
-      updates.whatsapp_phone !== undefined
-        ? updates.whatsapp_phone?.trim() || null
-        : undefined,
-    notes: updates.notes !== undefined ? updates.notes.trim() : undefined,
+
+    await db.users.update(id, {
+      ...updates,
+      whatsapp_phone:
+        updates.whatsapp_phone !== undefined
+          ? updates.whatsapp_phone?.trim() || null
+          : undefined,
+      notes: updates.notes !== undefined ? updates.notes.trim() : undefined,
+    });
+
+    if (updates.name !== undefined && updates.name !== existingUser.name) {
+      const linkedResidents = await db.water_residents
+        .where('linked_electricity_user_id')
+        .equals(id)
+        .toArray();
+      for (const res of linkedResidents) {
+        if (!res.id) continue;
+        const resUpdates: { name: string; meter_name?: string } = {
+          name: updates.name,
+        };
+        if (res.meter_name === `عداد ${existingUser.name}`) {
+          resUpdates.meter_name = `عداد ${updates.name}`;
+        }
+        await db.water_residents.update(res.id, resUpdates);
+      }
+    }
   });
 }
 
@@ -104,12 +127,13 @@ export async function getUserFinancialSummary(userId: number): Promise<UserFinan
     const surchargeAgorot = adj?.surcharge_agorot ?? 0;
 
     const netKwhTenths = Math.max(0, totalKwhTenths - discountTenths);
-    const cycleDue = computeAmountAgorot(netKwhTenths, cycle.kwh_price_agorot) + surchargeAgorot;
+    const rawCycleDue =
+      computeAmountAgorot(netKwhTenths, cycle.kwh_price_agorot) + surchargeAgorot;
 
     if (cycle.status === 'CLOSED') {
-      closedCyclesDueAgorot += cycleDue;
+      closedCyclesDueAgorot += roundShekelByThreshold(rawCycleDue);
     } else {
-      openCyclesEstimatedAgorot += cycleDue;
+      openCyclesEstimatedAgorot += rawCycleDue;
     }
   }
 

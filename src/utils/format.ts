@@ -69,3 +69,14 @@ export function toDateTimeLocalValue(isoString?: string): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+/**
+ * Formats integer thousandths (e.g. 15250) to up to 3-decimal string ("15.250" or trimmed cleanly).
+ */
+export function formatWaterCups(thousandths: number): string {
+  const sign = thousandths < 0 ? '-' : '';
+  const abs = Math.abs(Math.round(thousandths));
+  const intPart = Math.floor(abs / 1000);
+  const fracPart = String(abs % 1000).padStart(3, '0');
+  return `${sign}${intPart}.${fracPart}`;
+}
