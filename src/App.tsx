@@ -62,15 +62,23 @@ export function App() {
     useLiveQuery<Cycle[]>(
       () =>
         activeMeterId !== null
-          ? db.cycles.where('meter_id').equals(activeMeterId).toArray()
+          ? db.cycles
+              .where('meter_id')
+              .equals(activeMeterId)
+              .toArray()
+              .then((arr) =>
+                arr.sort(
+                  (a, b) =>
+                    b.start_date.localeCompare(a.start_date) ||
+                    (b.id ?? 0) - (a.id ?? 0)
+                )
+              )
           : Promise.resolve([] as Cycle[]),
       [activeMeterId]
     ) ?? [];
 
   const openCycle = meterCycles.find((c) => c.status === 'OPEN');
-  const closedCycles = meterCycles
-    .filter((c) => c.status === 'CLOSED')
-    .sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
+  const closedCycles = meterCycles.filter((c) => c.status === 'CLOSED');
 
   const extraOpenCycles = meterCycles.filter(
     (c) => c.status === 'OPEN' && c.id !== openCycle?.id
