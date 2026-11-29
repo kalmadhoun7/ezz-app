@@ -157,7 +157,7 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
             .map((cell) => `<td>${escapeHtml(cell)}</td>`)
             .join('')}</tr></tfoot>`
         : '';
-      return `<h2 style="margin:20px 0 8px;font-size:15px;color:#253c6d;">${escapeHtml(
+      return `<h2 class="section-title">${escapeHtml(
         sec.title
       )}</h2><table><thead>${secHeaders}</thead><tbody>${secRows}</tbody>${secTotals}</table>`;
     })
@@ -169,35 +169,42 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
   <meta charset="UTF-8" />
   <title>${escapeHtml(report.title)}</title>
   <style>
-    @page { size: A4; margin: 14mm; }
+    @page { size: A4; margin: 16mm 14mm 18mm; }
     * { box-sizing: border-box; }
     body {
-      font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
+      font-family: "Noto Naskh Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
       direction: rtl;
       color: #0f172a;
       margin: 0;
-      padding: 16px;
+      padding: 0;
       background: #ffffff;
+      font-size: 12px;
+      line-height: 1.65;
     }
     .top-title {
-      text-align: center;
-      font-size: 22px;
+      display: inline-block;
+      margin: 0 0 12px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: #f1f5fc;
+      color: #0c45b0;
+      font-size: 11px;
       font-weight: 800;
-      color: #0f172a;
-      margin-bottom: 10px;
     }
     .header {
-      border-bottom: 2px solid #253c6d;
-      padding-bottom: 10px;
-      margin-bottom: 14px;
+      border-bottom: 3px solid #0c45b0;
+      padding: 0 0 12px;
+      margin-bottom: 16px;
       display: flex;
       justify-content: space-between;
-      align-items: flex-end;
+      align-items: center;
+      gap: 16px;
     }
     .header h1 {
       margin: 0;
-      font-size: 20px;
-      color: #253c6d;
+      font-size: 21px;
+      color: #0c45b0;
+      line-height: 1.35;
     }
     .header p {
       margin: 4px 0 0;
@@ -207,18 +214,20 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
     .print-date {
       font-size: 11px;
       color: #64748b;
+      white-space: nowrap;
     }
     .meta-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
-      margin-bottom: 14px;
+      margin-bottom: 16px;
     }
     .meta-card {
-      border: 1px solid #e2e8f0;
-      background: #f8fafc;
-      border-radius: 8px;
+      border: 1px solid #dfc3b5;
+      background: #fbf7f2;
+      border-radius: 7px;
       padding: 8px 10px;
+      break-inside: avoid;
     }
     .meta-label {
       display: block;
@@ -232,34 +241,47 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 12px;
+      font-size: 11px;
+      margin-bottom: 14px;
     }
     th {
-      background: #253c6d;
+      background: #0c45b0;
       color: #ffffff;
-      padding: 9px 10px;
+      padding: 8px 9px;
       text-align: right;
       font-weight: 700;
-      border: 1px solid #253c6d;
+      border: 1px solid #0c45b0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
     td {
-      padding: 8px 10px;
-      border: 1px solid #cbd5e1;
+      padding: 7px 9px;
+      border: 1px solid #d9dee8;
       text-align: right;
+      vertical-align: top;
     }
     tbody tr:nth-child(even) {
-      background: #f8fafc;
+      background: #f5f7fb;
+    }
+    thead { display: table-header-group; }
+    tr, .meta-card { break-inside: avoid; page-break-inside: avoid; }
+    .section-title {
+      margin: 18px 0 8px;
+      color: #7a3e26;
+      font-size: 14px;
+      break-after: avoid;
     }
     .totals-row td {
-      background: #ccfbf1;
-      color: #134e4a;
+      background: #f0e3dc;
+      color: #51291b;
       font-weight: 700;
-      border-top: 2px solid #253c6d;
+      border-top: 2px solid #0c45b0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
     @media print {
       body { padding: 0; }
-      th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .totals-row td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      a { color: inherit; text-decoration: none; }
     }
   </style>
 </head>

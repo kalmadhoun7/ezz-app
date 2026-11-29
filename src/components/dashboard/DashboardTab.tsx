@@ -100,6 +100,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   }, [readings, users]);
 
   const visibleGroups = showAllUsers ? groupedByUser : groupedByUser.slice(0, 5);
+  const readingProgress = users.length > 0
+    ? Math.min(100, Math.round((groupedByUser.length / users.length) * 100))
+    : 0;
   const selectedUserGroup =
     selectedUserId !== null
       ? groupedByUser.find((g) => g.userId === selectedUserId) ?? null
@@ -156,6 +159,16 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               <p className="mt-0.5 text-sm font-bold tabular-nums text-brand-200">
                 {formatKwh(totalConsumptionTenths)} ك.و
               </p>
+            </div>
+          </div>
+
+          <div className="mt-3 rounded-xl bg-white/10 px-3 py-2.5" aria-label="تقدم تسجيل القراءات">
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-white/90">
+              <span>تغطية القراءات</span>
+              <span className="tabular-nums">{groupedByUser.length} من {users.length} ساكن</span>
+            </div>
+            <div role="progressbar" aria-label="نسبة السكان المسجل لهم قراءة" aria-valuemin={0} aria-valuemax={100} aria-valuenow={readingProgress} className="h-2 overflow-hidden rounded-full bg-black/20">
+              <div className="h-full rounded-full bg-accent-500 transition-[width]" style={{ width: `${readingProgress}%` }} />
             </div>
           </div>
 
@@ -273,7 +286,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         <button
           type="button"
           onClick={() => onAddReadingClick()}
-          className="fixed bottom-20 left-4 z-20 flex min-h-[52px] items-center gap-2 rounded-2xl bg-accent-500 px-5 text-sm font-bold text-brand-950 shadow-lg transition hover:bg-accent-400 active:scale-[0.98] sm:left-[calc(50%-20rem+1rem)]"
+          className="fixed bottom-20 left-4 z-20 flex min-h-[52px] items-center gap-2 rounded-2xl bg-accent-500 px-5 text-sm font-bold text-brand-secondary-950 shadow-lg transition hover:bg-brand-secondary-700 hover:text-white active:scale-[0.98] sm:left-[calc(50%-20rem+1rem)]"
         >
           <Plus className="h-5 w-5" />
           <span>تسجيل قراءة جديدة</span>

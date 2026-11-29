@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { History, Lock, Pencil, Plus, Trash2 } from 'lucide-react';
+import { History, Lock, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { AddPastWaterCycleModal } from './AddPastWaterCycleModal';
 import {
@@ -51,6 +51,16 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
   const [pastModalOpen, setPastModalOpen] = useState(false);
   const [editingClosedCycle, setEditingClosedCycle] = useState<WaterCycle | null>(null);
   const [error, setError] = useState('');
+  const [cycleSearch, setCycleSearch] = useState('');
+
+  const filteredClosedCycles = useMemo(() => {
+    const term = cycleSearch.trim().toLocaleLowerCase('ar');
+    if (!term) return closedCycles;
+    return closedCycles.filter((cycle) =>
+      `${cycle.title} ${formatDateAr(cycle.start_date)} ${cycle.end_date ? formatDateAr(cycle.end_date) : ''}`
+        .toLocaleLowerCase('ar').includes(term)
+    );
+  }, [closedCycles, cycleSearch]);
 
   const availableElectricityForOpen = useMemo(() => {
     const linkedByOthers = new Set(
@@ -212,13 +222,14 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
             <span>إضافة دورة مياه سابقة (مغلقة)</span>
           </button>
         </div>
-        {closedCycles.length === 0 ? (
+        {closedCycles.length > 0 && <label className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3"><Search className="h-4 w-4 shrink-0 text-slate-400" /><input aria-label="البحث في دورات المياه المغلقة" value={cycleSearch} onChange={(event) => setCycleSearch(event.target.value)} placeholder="ابحث عن دورة بالاسم أو التاريخ" className="min-h-10 w-full border-0 bg-transparent text-sm outline-none" /></label>}
+        {filteredClosedCycles.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500">
             لا توجد دورات مياه مغلقة بعد.
           </div>
         ) : (
           <div className="space-y-2">
-            {closedCycles.map((c) => (
+            {filteredClosedCycles.map((c) => (
               <div
                 key={c.id}
                 className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs"

@@ -42,6 +42,9 @@ export const WaterDashboardTab: React.FC<WaterDashboardTabProps> = ({
 }) => {
   const resMap = new Map(residents.map((r) => [r.id!, r]));
   const totalCups = readings.reduce((s, r) => s + r.consumption_thousandths, 0);
+  const readingProgress = residents.length > 0
+    ? Math.min(100, Math.round((new Set(readings.map((reading) => reading.resident_id)).size / residents.length) * 100))
+    : 0;
 
   const targetElecCycleId =
     openCycle?.linked_electricity_cycle_id ??
@@ -129,6 +132,15 @@ export const WaterDashboardTab: React.FC<WaterDashboardTabProps> = ({
               </p>
             </div>
           </div>
+          <div className="mt-3 rounded-xl bg-white/10 px-3 py-2.5">
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-white/90">
+              <span>تغطية القراءات</span>
+              <span className="tabular-nums">{new Set(readings.map((reading) => reading.resident_id)).size} من {residents.length} ساكن</span>
+            </div>
+            <div role="progressbar" aria-label="نسبة السكان المسجل لهم قراءة مياه" aria-valuemin={0} aria-valuemax={100} aria-valuenow={readingProgress} className="h-2 overflow-hidden rounded-full bg-black/20">
+              <div className="h-full rounded-full bg-accent-500 transition-[width]" style={{ width: `${readingProgress}%` }} />
+            </div>
+          </div>
         </div>
       ) : (
         <div className="space-y-3 rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center">
@@ -209,7 +221,7 @@ export const WaterDashboardTab: React.FC<WaterDashboardTabProps> = ({
         <button
           type="button"
           onClick={onAddReadingClick}
-          className="fixed bottom-20 left-4 z-20 flex min-h-[52px] items-center gap-2 rounded-2xl bg-accent-500 px-5 text-sm font-bold text-brand-950 shadow-lg transition hover:bg-accent-400 active:scale-[0.98] sm:left-[calc(50%-20rem+1rem)]"
+          className="fixed bottom-20 left-4 z-20 flex min-h-[52px] items-center gap-2 rounded-2xl bg-accent-500 px-5 text-sm font-bold text-brand-secondary-950 shadow-lg transition hover:bg-brand-secondary-700 hover:text-white active:scale-[0.98] sm:left-[calc(50%-20rem+1rem)]"
         >
           <Plus className="h-5 w-5" />
           <span>تسجيل قراءة مياه</span>

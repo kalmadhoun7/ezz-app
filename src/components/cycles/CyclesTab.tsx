@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   SearchCheck,
+  Search,
   UserCheck,
 } from 'lucide-react';
 import { db } from '../../db/database';
@@ -67,6 +68,16 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
   const [editingCycle, setEditingCycle] = useState<Cycle | null>(null);
   const [editTitleStr, setEditTitleStr] = useState('');
   const [editTitleErr, setEditTitleErr] = useState('');
+  const [cycleSearch, setCycleSearch] = useState('');
+
+  const filteredClosedCycles = useMemo(() => {
+    const term = cycleSearch.trim().toLocaleLowerCase('ar');
+    if (!term) return closedCycles;
+    return closedCycles.filter((cycle) =>
+      `${cycle.title} ${formatDateAr(cycle.start_date)} ${cycle.end_date ? formatDateAr(cycle.end_date) : ''}`
+        .toLocaleLowerCase('ar').includes(term)
+    );
+  }, [closedCycles, cycleSearch]);
 
   const allAdjustments = useLiveQuery(() => db.cycle_user_adjustments.toArray()) ?? [];
   const cyclesWithPendingShift = useMemo(() => {
@@ -458,6 +469,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
             <span>إضافة دورة سابقة</span>
           </button>
         </div>
+        {closedCycles.length > 0 && <label className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3"><Search className="h-4 w-4 shrink-0 text-slate-400" /><input aria-label="البحث في الدورات المغلقة" value={cycleSearch} onChange={(event) => setCycleSearch(event.target.value)} placeholder="ابحث عن دورة بالاسم أو التاريخ" className="min-h-10 w-full border-0 bg-transparent text-sm outline-none" /></label>}
         {reopenError && (
           <p className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">
             {reopenError}
@@ -493,13 +505,13 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
             ))}
           </div>
         )}
-        {closedCycles.length === 0 ? (
+        {filteredClosedCycles.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500">
             لا توجد دورات مغلقة بعد.
           </div>
         ) : (
           <div className="space-y-2">
-            {closedCycles.map((c) => (
+            {filteredClosedCycles.map((c) => (
               <div
                 key={c.id}
                 className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs"

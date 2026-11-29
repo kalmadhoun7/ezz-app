@@ -338,7 +338,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
             <button
               type="button"
               onClick={handleExportPdf}
-              className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-700 text-xs font-bold text-white hover:bg-rose-800"
+              className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-secondary-700 text-xs font-bold text-white hover:bg-brand-secondary-800"
             >
               <FileText className="h-4 w-4" />
               <span>تصدير PDF</span>
@@ -346,7 +346,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
             <button
               type="button"
               onClick={handleExportExcel}
-              className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 text-xs font-bold text-white hover:bg-emerald-800"
+              className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-700 text-xs font-bold text-white hover:bg-brand-800"
             >
               <FileSpreadsheet className="h-4 w-4" />
               <span>تصدير Excel</span>

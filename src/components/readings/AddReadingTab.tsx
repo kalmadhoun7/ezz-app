@@ -517,7 +517,7 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
         <button
           type="submit"
           disabled={saving}
-          className="min-h-[48px] w-full rounded-xl bg-brand-700 px-4 text-base font-bold text-white shadow-sm transition hover:bg-brand-800 disabled:opacity-50"
+          className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 min-h-[48px] w-full rounded-xl bg-brand-700 px-4 text-base font-bold text-white shadow-lg transition hover:bg-brand-800 disabled:opacity-50"
         >
           {saving ? 'جارٍ الحفظ...' : 'حفظ القراءة'}
         </button>
