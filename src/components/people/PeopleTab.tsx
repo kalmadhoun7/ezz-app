@@ -5,8 +5,8 @@ import { NumericInput } from '../common/NumericInput';
 import { PaymentModal } from '../settings/PaymentModal';
 import { formatCurrency, formatDateTimeAr, formatKwh, formatWaterCups, toDateTimeLocalValue } from '../../utils/format';
 import { parseCurrencyToAgorot } from '../../utils/math';
-import { addUser, archiveOrDeleteUser, getUserFinancialSummary, updateUser, type UserFinancialSummary } from '../../db/userService';
-import { addWaterPayment, addWaterResident, archiveOrDeleteWaterResident, getWaterResidentFinancialSummary, updateWaterResident, type WaterResidentFinancialSummary } from '../../db/waterService';
+import { addUser, archiveOrDeleteUser, getUserFinancialSummary, importElectricityUsersFromWaterResidents, updateUser, type UserFinancialSummary } from '../../db/userService';
+import { addWaterPayment, addWaterResident, archiveOrDeleteWaterResident, getWaterResidentFinancialSummary, importWaterResidentsFromElectricityUsers, updateWaterResident, type WaterResidentFinancialSummary } from '../../db/waterService';
 import { db } from '../../db/database';
 import type { Settings, User, WaterResident } from '../../types/models';
 
@@ -53,6 +53,32 @@ export const PeopleTab: React.FC<PeopleTabProps> = ({ users, residents, settings
   const [paymentNotes, setPaymentNotes] = useState('');
   const [paymentError, setPaymentError] = useState('');
   const [refreshTick, setRefreshTick] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importMode, setImportMode] = useState<'water-to-electricity' | 'electricity-to-water'>('water-to-electricity');
+  const [importIds, setImportIds] = useState<number[]>([]);
+  const [importError, setImportError] = useState('');
+  const [importing, setImporting] = useState(false);
+
+  const unlinkedResidents = residents.filter((resident) => resident.linked_electricity_user_id === null);
+  const linkedUserIds = new Set(residents.map((resident) => resident.linked_electricity_user_id).filter((id): id is number => id !== null));
+  const unlinkedUsers = users.filter((user) => user.id && !linkedUserIds.has(user.id));
+
+  const openImport = (mode: 'water-to-electricity' | 'electricity-to-water') => {
+    const records = mode === 'water-to-electricity' ? unlinkedResidents : unlinkedUsers;
+    setImportMode(mode);
+    setImportIds(records.map((record) => record.id).filter((id): id is number => typeof id === 'number'));
+    setImportError(''); setImportOpen(true);
+  };
+  const runImport = async () => {
+    setImporting(true); setImportError('');
+    try {
+      if (importMode === 'water-to-electricity') await importElectricityUsersFromWaterResidents(importIds);
+      else await importWaterResidentsFromElectricityUsers(importIds);
+      setImportOpen(false); setRefreshTick((value) => value + 1);
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : 'تعذّر استيراد الملفات.');
+    } finally { setImporting(false); }
+  };
 
   const startCreate = () => {
     setEditing(null); setFormName(''); setFormPhone(''); setFormNotes(''); setFormWaterNotes('');
@@ -223,6 +249,8 @@ export const PeopleTab: React.FC<PeopleTabProps> = ({ users, residents, settings
         <div className="rounded-2xl border border-brand-secondary-100 bg-brand-secondary-50 p-3"><p className="text-[11px] text-brand-secondary-800">المياه</p><p className="mt-1 text-lg font-bold tabular-nums text-brand-secondary-900">{residents.length}</p></div>
       </div>
 
+      {(unlinkedResidents.length > 0 || unlinkedUsers.length > 0) && <details className="rounded-2xl border border-slate-200 bg-white p-3"><summary className="cursor-pointer text-xs font-bold text-slate-700">ربط أو استيراد ملفات موجودة</summary><div className="mt-3 grid gap-2 sm:grid-cols-2">{unlinkedResidents.length > 0 && <button type="button" onClick={() => openImport('water-to-electricity')} className="min-h-11 rounded-xl border border-brand-secondary-200 bg-brand-secondary-50 px-3 text-xs font-bold text-brand-secondary-900">ربط {unlinkedResidents.length} من المياه بالكهرباء</button>}{unlinkedUsers.length > 0 && <button type="button" onClick={() => openImport('electricity-to-water')} className="min-h-11 rounded-xl border border-brand-200 bg-brand-50 px-3 text-xs font-bold text-brand-900">ربط {unlinkedUsers.length} من الكهرباء بالمياه</button>}</div></details>}
+
       <label className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3">
         <Search className="h-4 w-4 shrink-0 text-slate-400" />
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الهاتف أو العداد" className="min-h-10 w-full border-0 bg-transparent text-sm outline-none" />
@@ -286,6 +314,14 @@ export const PeopleTab: React.FC<PeopleTabProps> = ({ users, residents, settings
           {formError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">{formError}</p>}
           <div className="flex gap-2"><button disabled={saving} type="submit" className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 text-sm font-bold text-white hover:bg-brand-800 disabled:opacity-50"><Save className="h-4 w-4" />{saving ? 'جارٍ الحفظ…' : 'حفظ الملف'}</button><button type="button" onClick={() => setFormOpen(false)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700"><X className="h-4 w-4" /> إلغاء</button></div>
         </form>
+      </Modal>
+      <Modal open={importOpen} onClose={() => setImportOpen(false)} title={importMode === 'water-to-electricity' ? 'ربط سكان المياه بالكهرباء' : 'ربط مستخدمي الكهرباء بالمياه'}>
+        <div className="space-y-3">
+          <p className="text-xs text-slate-600">اختر الملفات التي تريد ربطها. سيُنشأ سجل الخدمة الناقص مع الاحتفاظ بالسجلات الحالية.</p>
+          <div className="max-h-72 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2">{(importMode === 'water-to-electricity' ? unlinkedResidents : unlinkedUsers).map((record) => <label key={record.id} className="flex cursor-pointer items-center gap-3 rounded-lg p-2 text-sm hover:bg-slate-50"><input type="checkbox" checked={importIds.includes(record.id!)} onChange={() => setImportIds((current) => current.includes(record.id!) ? current.filter((id) => id !== record.id) : [...current, record.id!])} /><span className="font-semibold text-slate-800">{record.name}</span></label>)}</div>
+          {importError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">{importError}</p>}
+          <button type="button" disabled={importing || importIds.length === 0} onClick={runImport} className="min-h-11 w-full rounded-xl bg-brand-700 px-4 text-sm font-bold text-white disabled:opacity-50">{importing ? 'جارٍ الربط…' : `ربط ${importIds.length} ملف`}</button>
+        </div>
       </Modal>
       <PaymentModal user={paymentService === 'electricity' ? paymentPerson?.user ?? null : null} settings={settings} onClose={() => { setPaymentPerson(null); setPaymentService(null); }} onSaved={() => setRefreshTick((value) => value + 1)} />
       <Modal open={paymentService === 'water' && !!paymentPerson?.resident} onClose={() => { setPaymentPerson(null); setPaymentService(null); }} title={`دفعة مياه · ${paymentPerson?.resident?.name ?? ''}`}>
