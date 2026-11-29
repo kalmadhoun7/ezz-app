@@ -208,7 +208,7 @@ export function App() {
                 preselectedUserId={preselectedUserId}
                 onReadingSaved={() => {}}
                 onGoToCycles={() => setActiveTab('cycles')}
-                onGoToSettings={() => setActiveTab('settings')}
+                onGoToSettings={() => setActiveTab('people')}
               />
             )}
 
@@ -255,7 +255,7 @@ export function App() {
                 openCycle={openWaterCycle}
                 residents={waterResidents}
                 onGoToCycles={() => setActiveTab('cycles')}
-                onGoToSettings={() => setActiveTab('settings')}
+                onGoToSettings={() => setActiveTab('people')}
               />
             )}
 

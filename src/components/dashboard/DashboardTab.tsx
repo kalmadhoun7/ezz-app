@@ -118,6 +118,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   return (
     <div className="space-y-4 pb-20">
+      <header className="flex items-end justify-between gap-3 px-1">
+        <div><h1 className="text-xl font-extrabold text-brand-900">الرئيسية</h1><p className="mt-1 text-xs text-slate-500">ملخص سريع لدورة العداد الحالية</p></div>
+        {activeMainMeter && <span className="max-w-[45%] truncate rounded-full bg-brand-50 px-3 py-1.5 text-[11px] font-bold text-brand-800">{activeMainMeter.name}</span>}
+      </header>
       {/* Open Cycle Card */}
       {openCycle ? (
         <div className="rounded-2xl border border-brand-200 bg-gradient-to-br from-brand-700 to-brand-800 p-4 text-white shadow-sm">

@@ -123,7 +123,8 @@ export const WaterResidentsAndSettingsTab: React.FC<
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-1.5 rounded-2xl bg-slate-200/75 p-1.5">
+      <header className="px-1"><h1 className="text-xl font-extrabold text-brand-secondary-900">إعدادات المياه</h1><p className="mt-1 text-xs text-slate-500">إدارة الربط بين فاتورة المياه ومصدر الكهرباء</p></header>
+      <div className="grid grid-cols-1 gap-1.5 rounded-2xl bg-brand-secondary-100/80 p-1.5">
         <button
           type="button"
           onClick={() => setSubTab('residents')}

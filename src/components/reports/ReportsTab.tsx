@@ -516,7 +516,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
   return (
     <div className="space-y-4">
       {/* 3 Query Tabs */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-200/75 p-1.5">
+      <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-brand-secondary-100/80 p-1.5">
         <button
           type="button"
           onClick={() => setQueryMode('cycle')}

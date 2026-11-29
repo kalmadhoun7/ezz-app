@@ -309,8 +309,9 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
 
   return (
     <div className="space-y-4">
+      <header className="px-1"><h1 className="text-xl font-extrabold text-brand-900">تسجيل قراءة كهرباء</h1><p className="mt-1 text-xs text-slate-500">اختر العداد والساكن، ثم راجع الاستهلاك قبل الحفظ.</p></header>
       {/* Main / Sub Toggle */}
-      <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-200/75 p-1.5">
+      <div className="grid grid-cols-2 gap-2 rounded-2xl bg-brand-secondary-100/80 p-1.5">
         <button
           type="button"
           onClick={() => setMeterMode('MAIN')}

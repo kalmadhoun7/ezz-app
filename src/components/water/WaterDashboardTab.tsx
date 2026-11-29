@@ -78,6 +78,10 @@ export const WaterDashboardTab: React.FC<WaterDashboardTabProps> = ({
 
   return (
     <div className="space-y-4 pb-20">
+      <header className="flex items-end justify-between gap-3 px-1">
+        <div><h1 className="text-xl font-extrabold text-brand-900">لوحة المياه</h1><p className="mt-1 text-xs text-slate-500">ملخص سريع لدورة المياه الحالية</p></div>
+        <span className="rounded-full bg-brand-secondary-50 px-3 py-1.5 text-[11px] font-bold text-brand-secondary-900">قسم المياه</span>
+      </header>
       {openCycle ? (
         <div className="rounded-2xl border border-brand-secondary-200 bg-gradient-to-br from-brand-secondary-700 to-brand-secondary-800 p-4 text-white shadow-sm">
           <div className="flex items-start justify-between gap-2">

@@ -220,8 +220,9 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
 
   return (
     <div className="space-y-4">
+      <header className="px-1"><h1 className="text-xl font-extrabold text-brand-900">الإعدادات والعدادات</h1><p className="mt-1 text-xs text-slate-500">إدارة العدادات وتفضيلات التطبيق والنسخ الاحتياطية</p></header>
       {/* Sub-navigation */}
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-200/75 p-1.5">
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-brand-secondary-100/80 p-1.5">
         <button
           type="button"
           onClick={() => setSection('users')}

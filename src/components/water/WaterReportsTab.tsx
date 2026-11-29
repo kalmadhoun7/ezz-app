@@ -224,7 +224,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-200/75 p-1.5">
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-brand-secondary-100/80 p-1.5">
         <button
           type="button"
           onClick={() => setReportTab('cycle')}

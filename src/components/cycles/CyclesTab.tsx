@@ -170,6 +170,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
 
   return (
     <div className="space-y-5">
+      <header className="px-1"><h1 className="text-xl font-extrabold text-brand-900">دورات الكهرباء</h1><p className="mt-1 text-xs text-slate-500">الدورة الحالية وسجل الدورات السابقة</p></header>
       {/* Active Cycle */}
       {openCycle ? (
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">

@@ -186,13 +186,13 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
       margin: 0 0 12px;
       padding: 5px 11px;
       border-radius: 999px;
-      background: #f1f5fc;
-      color: #0c45b0;
+      background: #f4f8f6;
+      color: #0b1325;
       font-size: 11px;
       font-weight: 800;
     }
     .header {
-      border-bottom: 3px solid #0c45b0;
+      border-bottom: 3px solid #0b1325;
       padding: 0 0 12px;
       margin-bottom: 16px;
       display: flex;
@@ -203,7 +203,7 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
     .header h1 {
       margin: 0;
       font-size: 21px;
-      color: #0c45b0;
+      color: #0b1325;
       line-height: 1.35;
     }
     .header p {
@@ -223,8 +223,8 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
       margin-bottom: 16px;
     }
     .meta-card {
-      border: 1px solid #dfc3b5;
-      background: #fbf7f2;
+      border: 1px solid #cfe1d8;
+      background: #f4f8f6;
       border-radius: 7px;
       padding: 8px 10px;
       break-inside: avoid;
@@ -245,12 +245,12 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
       margin-bottom: 14px;
     }
     th {
-      background: #0c45b0;
+      background: #0b1325;
       color: #ffffff;
       padding: 8px 9px;
       text-align: right;
       font-weight: 700;
-      border: 1px solid #0c45b0;
+      border: 1px solid #0b1325;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
@@ -261,21 +261,21 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
       vertical-align: top;
     }
     tbody tr:nth-child(even) {
-      background: #f5f7fb;
+      background: #f1f3f8;
     }
     thead { display: table-header-group; }
     tr, .meta-card { break-inside: avoid; page-break-inside: avoid; }
     .section-title {
       margin: 18px 0 8px;
-      color: #7a3e26;
+      color: #355e4d;
       font-size: 14px;
       break-after: avoid;
     }
     .totals-row td {
-      background: #f0e3dc;
-      color: #51291b;
+      background: #e6f0eb;
+      color: #1b352a;
       font-weight: 700;
-      border-top: 2px solid #0c45b0;
+      border-top: 2px solid #0b1325;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
@@ -286,7 +286,7 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
   </style>
 </head>
 <body>
-  ${report.topTitle ? `<div class="top-title">${escapeHtml(report.topTitle)}</div>` : ''}
+  <div class="top-title">${escapeHtml(report.topTitle || 'حاسبة العداد المشترك')}</div>
   <div class="header">
     <div>
       <h1>${escapeHtml(report.title)}</h1>

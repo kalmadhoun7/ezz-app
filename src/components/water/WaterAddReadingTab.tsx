@@ -141,6 +141,7 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
       onSubmit={handleSubmit}
       className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
     >
+      <header><h1 className="text-lg font-extrabold text-brand-secondary-900">تسجيل قراءة مياه</h1><p className="mt-1 text-xs text-slate-500">أدخل القراءة الحالية وراجع الاستهلاك قبل الحفظ.</p></header>
       <div>
         <label className="mb-1.5 block text-sm font-semibold text-slate-700">
           الساكن / عداد المياه
