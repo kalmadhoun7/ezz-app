@@ -474,6 +474,37 @@ export function computeWaterCyclePricing(params: {
   };
 }
 
+export async function removeBuildingElectricityAutoSettlement(
+  waterCycleId: number
+): Promise<void> {
+  const tag = `[WATER_AUTO_SETTLE:${waterCycleId}]`;
+  const existing = await db.payments
+    .filter((p) => p.notes.includes(tag))
+    .toArray();
+  for (const p of existing) {
+    if (p.id !== undefined) await db.payments.delete(p.id);
+  }
+}
+
+export async function syncBuildingElectricityAutoSettlement(params: {
+  waterCycleId: number;
+  linkedElectricityCycleId: number;
+  sourceElectricityUserId: number;
+  amountAgorot: number;
+  settlementDate: string;
+  waterCycleTitle: string;
+}): Promise<void> {
+  await removeBuildingElectricityAutoSettlement(params.waterCycleId);
+  if (params.amountAgorot <= 0) return;
+  await db.payments.add({
+    user_id: params.sourceElectricityUserId,
+    cycle_id: params.linkedElectricityCycleId,
+    amount_agorot: params.amountAgorot,
+    payment_date: params.settlementDate,
+    notes: `تسوية تلقائية — إقفال ${params.waterCycleTitle} [WATER_AUTO_SETTLE:${params.waterCycleId}]`,
+  });
+}
+
 export async function executeCloseWaterCycle(input: {
   waterCycleId: number;
   linkedElectricityCycleId: number;
@@ -493,6 +524,7 @@ export async function executeCloseWaterCycle(input: {
       db.cycles,
       db.readings,
       db.cycle_user_adjustments,
+      db.payments,
     ],
     async () => {
       const wCycle = await db.water_cycles.get(input.waterCycleId);
@@ -596,9 +628,10 @@ export async function executeCloseWaterCycle(input: {
       const totalRequiredBill = buildingNetBill + totalResidentsElecAgorot;
       const waterDeficit = Math.max(0, totalRequiredBill - totalCollectedFinalAgorot);
 
+      const closedTitle = `دورة مياه "${formatDateSlash(wCycle.start_date)} - ${formatDateSlash(input.endDate)}"`;
       await db.water_cycles.update(input.waterCycleId, {
         status: 'CLOSED',
-        title: `دورة مياه "${formatDateSlash(wCycle.start_date)} - ${formatDateSlash(input.endDate)}"`,
+        title: closedTitle,
         end_date: input.endDate,
         linked_electricity_cycle_id: input.linkedElectricityCycleId,
         source_electricity_user_id: input.sourceElectricityUserId,
@@ -621,6 +654,15 @@ export async function executeCloseWaterCycle(input: {
           residentDiscountsAgorot: { ...input.residentDiscountsAgorot },
         },
         closed_at: new Date().toISOString(),
+      });
+
+      await syncBuildingElectricityAutoSettlement({
+        waterCycleId: input.waterCycleId,
+        linkedElectricityCycleId: input.linkedElectricityCycleId,
+        sourceElectricityUserId: input.sourceElectricityUserId,
+        amountAgorot: buildingNetBill,
+        settlementDate: input.endDate,
+        waterCycleTitle: closedTitle,
       });
 
       const openElecCycle = await db.cycles.where('status').equals('OPEN').first();
@@ -678,6 +720,7 @@ export async function createClosedPastWaterCycle(input: {
       db.cycles,
       db.readings,
       db.cycle_user_adjustments,
+      db.payments,
     ],
     async () => {
       const eCycle = await db.cycles.get(input.linkedElectricityCycleId);
@@ -829,6 +872,15 @@ export async function createClosedPastWaterCycle(input: {
         water_deficit_agorot: waterDeficit,
       });
 
+      await syncBuildingElectricityAutoSettlement({
+        waterCycleId,
+        linkedElectricityCycleId: input.linkedElectricityCycleId,
+        sourceElectricityUserId: input.sourceElectricityUserId,
+        amountAgorot: buildingNetBill,
+        settlementDate: endDate,
+        waterCycleTitle: title,
+      });
+
       return waterCycleId;
     }
   );
@@ -871,6 +923,7 @@ export async function updateClosedWaterCycle(input: {
       db.cycles,
       db.readings,
       db.cycle_user_adjustments,
+      db.payments,
     ],
     async () => {
       const existingCycle = await db.water_cycles.get(input.waterCycleId);
@@ -1039,6 +1092,15 @@ export async function updateClosedWaterCycle(input: {
           residentDiscountsAgorot: { ...input.residentDiscountsAgorot },
         },
       });
+
+      await syncBuildingElectricityAutoSettlement({
+        waterCycleId: input.waterCycleId,
+        linkedElectricityCycleId: input.linkedElectricityCycleId,
+        sourceElectricityUserId: input.sourceElectricityUserId,
+        amountAgorot: buildingNetBill,
+        settlementDate: endDate,
+        waterCycleTitle: title,
+      });
     }
   );
 }
@@ -1046,7 +1108,7 @@ export async function updateClosedWaterCycle(input: {
 export async function reopenWaterCycle(waterCycleId: number): Promise<void> {
   await db.transaction(
     'rw',
-    [db.water_cycles, db.water_readings, db.water_cycle_adjustments, db.cycles],
+    [db.water_cycles, db.water_readings, db.water_cycle_adjustments, db.cycles, db.payments],
     async () => {
       const cycle = await db.water_cycles.get(waterCycleId);
       if (!cycle || cycle.status !== 'CLOSED') {
@@ -1080,6 +1142,7 @@ export async function reopenWaterCycle(waterCycleId: number): Promise<void> {
         .where('water_cycle_id')
         .equals(waterCycleId)
         .delete();
+      await removeBuildingElectricityAutoSettlement(waterCycleId);
 
       let restoredTitle = `دورة مياه "${formatDateSlash(cycle.start_date)}"`;
       if (cycle.linked_electricity_cycle_id) {
