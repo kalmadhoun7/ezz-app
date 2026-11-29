@@ -1353,12 +1353,15 @@ export function buildWaterInvoiceMessage(params: {
   mode: 'COMPACT' | 'DETAILED';
   showDiscount: boolean;
   showReadings?: boolean;
+  showExternalElec?: boolean;
 }): string {
-  const { row, cycle, settings, mode, showDiscount, showReadings } = params;
+  const { row, cycle, settings, mode, showDiscount, showReadings, showExternalElec } = params;
   const cur = settings.currency_symbol;
   const lines: string[] = [
     `فاتورة المياه${
-      mode === 'DETAILED' && row.electricityAmountAgorot > 0 ? ' والكهرباء' : ''
+      (mode === 'DETAILED' || showExternalElec) && row.electricityAmountAgorot > 0
+        ? ' والكهرباء'
+        : ''
     } — ${row.residentName}`,
     cycle.title,
   ];
@@ -1373,6 +1376,13 @@ export function buildWaterInvoiceMessage(params: {
 
   if (mode === 'COMPACT') {
     lines.push(`عدد الأكواب: ${formatWaterCups(row.cupsThousandths)} كوب`);
+    if (showExternalElec && row.electricityAmountAgorot > 0) {
+      lines.push(
+        `سحب الكهرباء: ${formatKwh(row.electricityKwhTenths)} ك.و = ${formatCurrency(
+          row.electricityAmountAgorot
+        )} ${cur}`
+      );
+    }
     lines.push(`المستحق للدورة: ${formatCurrency(row.finalNetAmountAgorot)} ${cur}`);
     return lines.join('\n');
   }

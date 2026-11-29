@@ -170,8 +170,13 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
   );
 
   const visibleCycleRows = useMemo(
-    () => cycleRows.filter((r) => !linkedWaterElecUserIds.has(r.userId)),
-    [cycleRows, linkedWaterElecUserIds]
+    () =>
+      cycleRows.filter(
+        (r) =>
+          !linkedWaterElecUserIds.has(r.userId) &&
+          r.userId !== settings.water_source_electricity_user_id
+      ),
+    [cycleRows, linkedWaterElecUserIds, settings.water_source_electricity_user_id]
   );
 
   const internalElecSummaryRow = useMemo(() => {
@@ -316,31 +321,13 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       formatCurrency(r.netAmountAgorot),
       ...(isDetailed ? [formatCurrency(r.cumulativeBalanceAgorot)] : []),
     ]);
-    if (internalElecSummaryRow) {
-      rows.push([
-        `خارجي سكان العمارة (${internalElecSummaryRow.count})`,
-        ...(isDetailed ? [formatKwh(internalElecSummaryRow.consumptionTenths)] : []),
-        ...(isDetailed && showDiscount
-          ? [formatKwh(internalElecSummaryRow.discountKwhTenths)]
-          : []),
-        formatCurrency(internalElecSummaryRow.netAmountAgorot),
-        ...(isDetailed
-          ? [formatCurrency(internalElecSummaryRow.cumulativeBalanceAgorot)]
-          : []),
-      ]);
-    }
-    const sumKwh =
-      effectiveVisibleCycleRows.reduce((s, r) => s + r.consumptionTenths, 0) +
-      (internalElecSummaryRow?.consumptionTenths ?? 0);
-    const sumDisc =
-      effectiveVisibleCycleRows.reduce((s, r) => s + r.discountKwhTenths, 0) +
-      (internalElecSummaryRow?.discountKwhTenths ?? 0);
-    const sumNet =
-      effectiveVisibleCycleRows.reduce((s, r) => s + r.netAmountAgorot, 0) +
-      (internalElecSummaryRow?.netAmountAgorot ?? 0);
-    const sumBal =
-      effectiveVisibleCycleRows.reduce((s, r) => s + r.cumulativeBalanceAgorot, 0) +
-      (internalElecSummaryRow?.cumulativeBalanceAgorot ?? 0);
+    const sumKwh = effectiveVisibleCycleRows.reduce((s, r) => s + r.consumptionTenths, 0);
+    const sumDisc = effectiveVisibleCycleRows.reduce((s, r) => s + r.discountKwhTenths, 0);
+    const sumNet = effectiveVisibleCycleRows.reduce((s, r) => s + r.netAmountAgorot, 0);
+    const sumBal = effectiveVisibleCycleRows.reduce(
+      (s, r) => s + r.cumulativeBalanceAgorot,
+      0
+    );
     const totalsRow = [
       'المجموع',
       ...(isDetailed ? [formatKwh(sumKwh)] : []),
@@ -766,7 +753,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
             </div>
           )}
 
-          {effectiveVisibleCycleRows.length === 0 && !internalElecSummaryRow ? (
+          {effectiveVisibleCycleRows.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-5 text-center text-xs text-slate-500">
               لا توجد بيانات مطابقة للعرض.
             </div>
@@ -860,41 +847,6 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                   </div>
                 );
               })}
-
-              {internalElecSummaryRow && (
-                <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 shadow-2xs">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="text-sm font-bold text-sky-950">
-                        خارجي سكان العمارة ({internalElecSummaryRow.count} مشترك)
-                      </h4>
-                      {invoiceMode === 'DETAILED' && (
-                        <p className="text-xs font-semibold tabular-nums text-sky-800">
-                          السحب: {formatKwh(internalElecSummaryRow.consumptionTenths)} ك.و
-                          {showDiscount && internalElecSummaryRow.discountKwhTenths > 0
-                            ? ` • خصم: ${formatKwh(
-                                internalElecSummaryRow.discountKwhTenths
-                              )} ك.و`
-                            : ''}
-                        </p>
-                      )}
-                    </div>
-                    <div className="text-left tabular-nums">
-                      <p className="text-sm font-bold text-sky-900">
-                        {formatCurrency(internalElecSummaryRow.netAmountAgorot)}{' '}
-                        {settings.currency_symbol}
-                      </p>
-                      {isDetailed && (
-                        <p className="text-[11px] font-bold text-slate-600">
-                          الرصيد:{' '}
-                          {formatCurrency(internalElecSummaryRow.cumulativeBalanceAgorot)}{' '}
-                          {settings.currency_symbol}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </div>

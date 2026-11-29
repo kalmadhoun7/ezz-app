@@ -56,6 +56,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
   );
   const [showDiscount, setShowDiscount] = useState(settings.show_discount_by_default);
   const [showReadings, setShowReadings] = useState(false);
+  const [showExternalElec, setShowExternalElec] = useState(false);
   const [rows, setRows] = useState<WaterCycleReportRow[]>([]);
   const [activeCycle, setActiveCycle] = useState<WaterCycle | undefined>();
   const [copiedId, setCopiedId] = useState<number | null>(null);
@@ -107,6 +108,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
   }, [selectedCycleId]);
 
   const isDetailed = invoiceMode === 'DETAILED';
+  const includeExternalElec = isDetailed || showExternalElec;
 
   const getMsg = (row: WaterCycleReportRow) => {
     if (!activeCycle) return '';
@@ -117,6 +119,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
       mode: invoiceMode,
       showDiscount,
       showReadings,
+      showExternalElec,
     });
   };
 
@@ -125,12 +128,9 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
       'الساكن',
       ...(showReadings ? ['القراءة السابقة (كوب)', 'القراءة الحالية (كوب)'] : []),
       'المياه (كوب)',
-      ...(isDetailed
-        ? [
-            `تكلفة المياه (${settings.currency_symbol})`,
-            'الكهرباء (ك.و)',
-            `تكلفة الكهرباء (${settings.currency_symbol})`,
-          ]
+      ...(isDetailed ? [`تكلفة المياه (${settings.currency_symbol})`] : []),
+      ...(includeExternalElec
+        ? ['الكهرباء (ك.و)', `تكلفة الكهرباء (${settings.currency_symbol})`]
         : []),
       ...(isDetailed && showDiscount ? [`الخصم (${settings.currency_symbol})`] : []),
       `المستحق (${settings.currency_symbol})`,
@@ -146,12 +146,9 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
           ]
         : []),
       formatWaterCups(r.cupsThousandths),
-      ...(isDetailed
-        ? [
-            formatCurrency(r.waterAmountAgorot),
-            formatKwh(r.electricityKwhTenths),
-            formatCurrency(r.electricityAmountAgorot),
-          ]
+      ...(isDetailed ? [formatCurrency(r.waterAmountAgorot)] : []),
+      ...(includeExternalElec
+        ? [formatKwh(r.electricityKwhTenths), formatCurrency(r.electricityAmountAgorot)]
         : []),
       ...(isDetailed && showDiscount ? [formatCurrency(r.discountAgorot)] : []),
       formatCurrency(r.finalNetAmountAgorot),
@@ -170,13 +167,8 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
       'المجموع',
       ...(showReadings ? ['—', '—'] : []),
       formatWaterCups(sumCups),
-      ...(isDetailed
-        ? [
-            formatCurrency(sumWater),
-            formatKwh(sumKwh),
-            formatCurrency(sumElec),
-          ]
-        : []),
+      ...(isDetailed ? [formatCurrency(sumWater)] : []),
+      ...(includeExternalElec ? [formatKwh(sumKwh), formatCurrency(sumElec)] : []),
       ...(isDetailed && showDiscount ? [formatCurrency(sumDisc)] : []),
       formatCurrency(sumNet),
       ...(isDetailed ? [formatCurrency(sumBal)] : []),
@@ -301,6 +293,20 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
               : 'إظهار القراءة السابقة والحالية'}
           </button>
 
+          <button
+            type="button"
+            onClick={() => setShowExternalElec((v) => !v)}
+            className={`min-h-[36px] rounded-lg border px-3 text-xs font-bold transition ${
+              showExternalElec
+                ? 'border-teal-700 bg-teal-50 text-teal-900'
+                : 'border-slate-200 bg-slate-50 text-slate-700'
+            }`}
+          >
+            {showExternalElec
+              ? '✓ إظهار الكيلوات الخارجية للسكان'
+              : 'إظهار الكيلوات الخارجية للسكان'}
+          </button>
+
           {isDetailed && (
             <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
               <input
@@ -383,14 +389,19 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
                         مياه: {formatWaterCups(row.cupsThousandths)} كوب (
                         {formatCurrency(row.waterAmountAgorot)} {settings.currency_symbol})
                         {row.electricityAmountAgorot > 0
-                          ? ` • كهرباء: ${formatCurrency(row.electricityAmountAgorot)} ${
-                              settings.currency_symbol
-                            }`
+                          ? ` • كهرباء: ${formatKwh(row.electricityKwhTenths)} ك.و (${formatCurrency(
+                              row.electricityAmountAgorot
+                            )} ${settings.currency_symbol})`
                           : ''}
                       </p>
                     ) : (
                       <p className="text-[11px] font-semibold tabular-nums text-sky-700">
                         {formatWaterCups(row.cupsThousandths)} كوب
+                        {showExternalElec && row.electricityAmountAgorot > 0
+                          ? ` • كهرباء: ${formatKwh(row.electricityKwhTenths)} ك.و (${formatCurrency(
+                              row.electricityAmountAgorot
+                            )} ${settings.currency_symbol})`
+                          : ''}
                       </p>
                     )}
                   </div>
