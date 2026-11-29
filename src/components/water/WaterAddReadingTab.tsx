@@ -74,7 +74,7 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
         <button
           type="button"
           onClick={onGoToCycles}
-          className="min-h-[44px] rounded-xl bg-sky-700 px-5 text-sm font-bold text-white hover:bg-sky-800"
+          className="min-h-[44px] rounded-xl bg-brand-secondary-700 px-5 text-sm font-bold text-white hover:bg-brand-secondary-800"
         >
           الانتقال لفتح دورة مياه
         </button>
@@ -92,7 +92,7 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
         <button
           type="button"
           onClick={onGoToSettings}
-          className="min-h-[44px] rounded-xl bg-sky-700 px-5 text-sm font-bold text-white hover:bg-sky-800"
+          className="min-h-[44px] rounded-xl bg-brand-secondary-700 px-5 text-sm font-bold text-white hover:bg-brand-secondary-800"
         >
           إضافة سكان المياه
         </button>
@@ -173,11 +173,11 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
         />
       </div>
 
-      <div className="flex items-center justify-between rounded-xl border border-sky-100 bg-sky-50/70 px-4 py-3 text-sky-900">
+      <div className="flex items-center justify-between rounded-xl border border-brand-secondary-100 bg-brand-secondary-50/70 px-4 py-3 text-brand-secondary-900">
         <div className="flex items-center gap-2">
-          <Droplets className="h-5 w-5 text-sky-700" />
+          <Droplets className="h-5 w-5 text-brand-secondary-700" />
           <div>
-            <p className="text-[11px] font-semibold text-sky-700">الاستهلاك</p>
+            <p className="text-[11px] font-semibold text-brand-secondary-700">الاستهلاك</p>
             <p className="text-lg font-bold tabular-nums">
               {deltaThousandths !== null ? `${formatWaterCups(deltaThousandths)} كوب` : '—'}
             </p>
@@ -224,7 +224,7 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
       <button
         type="submit"
         disabled={saving}
-        className="min-h-[48px] w-full rounded-xl bg-sky-700 px-4 text-base font-bold text-white shadow-sm hover:bg-sky-800 disabled:opacity-50"
+        className="min-h-[48px] w-full rounded-xl bg-brand-secondary-700 px-4 text-base font-bold text-white shadow-sm hover:bg-brand-secondary-800 disabled:opacity-50"
       >
         {saving ? 'جارٍ الحفظ...' : 'حفظ قراءة المياه'}
       </button>

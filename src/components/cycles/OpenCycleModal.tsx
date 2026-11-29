@@ -128,7 +128,7 @@ export const OpenCycleModal: React.FC<OpenCycleModalProps> = ({
         <button
           type="submit"
           disabled={saving}
-          className="min-h-[48px] w-full rounded-xl bg-teal-700 px-4 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+          className="min-h-[48px] w-full rounded-xl bg-brand-700 px-4 text-sm font-bold text-white hover:bg-brand-800 disabled:opacity-50"
         >
           {saving ? 'جارٍ الفتح...' : 'فتح الدورة الآن'}
         </button>

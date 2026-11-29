@@ -40,7 +40,7 @@ export const NumericInput: React.FC<NumericInputProps> = ({
           dir="ltr"
           value={value}
           onChange={handleChange}
-          className={`min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-right text-base font-semibold tabular-nums text-slate-900 shadow-xs transition focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
+          className={`min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-right text-base font-semibold tabular-nums text-slate-900 shadow-xs transition focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20 focus:outline-none ${
             suffix ? 'pl-14' : ''
           } ${className}`}
           {...rest}

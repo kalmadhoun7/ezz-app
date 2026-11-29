@@ -48,22 +48,22 @@ export const UserCycleReadingsModal: React.FC<UserCycleReadingsModalProps> = ({
     >
       <div className="space-y-4">
         {/* Summary Header */}
-        <div className="grid grid-cols-3 gap-2 rounded-xl border border-teal-100 bg-teal-50/70 p-3 text-center">
+        <div className="grid grid-cols-3 gap-2 rounded-xl border border-brand-100 bg-brand-50/70 p-3 text-center">
           <div>
-            <p className="text-[11px] font-semibold text-teal-700">عدد التسجيلات</p>
-            <p className="mt-0.5 text-sm font-bold tabular-nums text-teal-950">
+            <p className="text-[11px] font-semibold text-brand-700">عدد التسجيلات</p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-brand-950">
               {readings.length}
             </p>
           </div>
           <div>
-            <p className="text-[11px] font-semibold text-teal-700">إجمالي السحب</p>
-            <p className="mt-0.5 text-sm font-bold tabular-nums text-teal-950">
+            <p className="text-[11px] font-semibold text-brand-700">إجمالي السحب</p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-brand-950">
               {formatKwh(totalKwh)} ك.و
             </p>
           </div>
           <div>
-            <p className="text-[11px] font-semibold text-teal-700">التكلفة التقديرية</p>
-            <p className="mt-0.5 text-sm font-bold tabular-nums text-teal-950">
+            <p className="text-[11px] font-semibold text-brand-700">التكلفة التقديرية</p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-brand-950">
               {formatCurrency(totalAmount)} {settings.currency_symbol}
             </p>
           </div>
@@ -76,7 +76,7 @@ export const UserCycleReadingsModal: React.FC<UserCycleReadingsModalProps> = ({
               onClose();
               onAddReadingForUser(userId);
             }}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-bold text-white shadow-xs transition hover:bg-teal-800"
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 text-sm font-bold text-white shadow-xs transition hover:bg-brand-800"
           >
             <Plus className="h-4 w-4" />
             <span>إضافة قراءة جديدة لـ {userName}</span>
@@ -97,11 +97,11 @@ export const UserCycleReadingsModal: React.FC<UserCycleReadingsModalProps> = ({
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold tabular-nums text-teal-800">
+                    <span className="text-sm font-bold tabular-nums text-brand-800">
                       {formatKwh(r.consumption_tenths)} ك.و
                     </span>
                     {r.linked_sub_reading_id && (
-                      <span className="rounded-md bg-teal-50 px-1.5 py-0.5 text-[10px] font-bold text-teal-700">
+                      <span className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[10px] font-bold text-brand-700">
                         فرعي متزامن
                       </span>
                     )}
@@ -120,7 +120,7 @@ export const UserCycleReadingsModal: React.FC<UserCycleReadingsModalProps> = ({
                     type="button"
                     aria-label="تعديل القراءة"
                     onClick={() => onEditReading(r)}
-                    className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-teal-700"
+                    className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-brand-700"
                   >
                     <Pencil className="h-4 w-4" />
                   </button>

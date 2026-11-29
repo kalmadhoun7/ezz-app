@@ -157,7 +157,7 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
             .map((cell) => `<td>${escapeHtml(cell)}</td>`)
             .join('')}</tr></tfoot>`
         : '';
-      return `<h2 style="margin:20px 0 8px;font-size:15px;color:#0f766e;">${escapeHtml(
+      return `<h2 style="margin:20px 0 8px;font-size:15px;color:#253c6d;">${escapeHtml(
         sec.title
       )}</h2><table><thead>${secHeaders}</thead><tbody>${secRows}</tbody>${secTotals}</table>`;
     })
@@ -187,7 +187,7 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
       margin-bottom: 10px;
     }
     .header {
-      border-bottom: 2px solid #0f766e;
+      border-bottom: 2px solid #253c6d;
       padding-bottom: 10px;
       margin-bottom: 14px;
       display: flex;
@@ -197,7 +197,7 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
     .header h1 {
       margin: 0;
       font-size: 20px;
-      color: #0f766e;
+      color: #253c6d;
     }
     .header p {
       margin: 4px 0 0;
@@ -235,12 +235,12 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
       font-size: 12px;
     }
     th {
-      background: #0f766e;
+      background: #253c6d;
       color: #ffffff;
       padding: 9px 10px;
       text-align: right;
       font-weight: 700;
-      border: 1px solid #0f766e;
+      border: 1px solid #253c6d;
     }
     td {
       padding: 8px 10px;
@@ -254,7 +254,7 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
       background: #ccfbf1;
       color: #134e4a;
       font-weight: 700;
-      border-top: 2px solid #0f766e;
+      border-top: 2px solid #253c6d;
     }
     @media print {
       body { padding: 0; }

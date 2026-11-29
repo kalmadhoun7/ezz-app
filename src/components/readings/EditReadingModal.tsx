@@ -77,7 +77,7 @@ export const EditReadingModal: React.FC<EditReadingModalProps> = ({
     <Modal open={!!reading} onClose={onClose} title="تعديل القراءة">
       <form onSubmit={handleSave} className="space-y-4">
         {reading.linked_sub_reading_id && (
-          <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs font-semibold text-teal-800">
+          <div className="rounded-xl border border-brand-200 bg-brand-50 p-3 text-xs font-semibold text-brand-800">
             هذه القراءة متزامنة مع عداد فرعي؛ سيتم تحديث القراءة المرتبطة تلقائياً.
           </div>
         )}
@@ -148,7 +148,7 @@ export const EditReadingModal: React.FC<EditReadingModalProps> = ({
           <button
             type="submit"
             disabled={saving}
-            className="min-h-[44px] flex-1 rounded-xl bg-teal-700 px-4 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+            className="min-h-[44px] flex-1 rounded-xl bg-brand-700 px-4 text-sm font-bold text-white hover:bg-brand-800 disabled:opacity-50"
           >
             {saving ? 'جارٍ الحفظ...' : 'حفظ التعديلات'}
           </button>

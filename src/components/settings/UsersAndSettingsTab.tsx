@@ -43,7 +43,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
   allMeters,
   settings,
 }) => {
-  const [section, setSection] = useState<'users' | 'meters' | 'settings'>('users');
+  const [section, setSection] = useState<'users' | 'meters' | 'settings'>('meters');
 
   // User form state
   const [userName, setUserName] = useState('');
@@ -221,12 +221,12 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
   return (
     <div className="space-y-4">
       {/* Sub-navigation */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-200/75 p-1.5">
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-200/75 p-1.5">
         <button
           type="button"
           onClick={() => setSection('users')}
-          className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
-            section === 'users' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
+          className={`hidden min-h-[44px] rounded-xl text-xs font-bold transition ${
+            section === 'users' ? 'bg-white text-brand-800 shadow-xs' : 'text-slate-600'
           }`}
         >
           المستخدمون
@@ -235,7 +235,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
           type="button"
           onClick={() => setSection('meters')}
           className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
-            section === 'meters' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
+            section === 'meters' ? 'bg-white text-brand-800 shadow-xs' : 'text-slate-600'
           }`}
         >
           العدادات
@@ -244,7 +244,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
           type="button"
           onClick={() => setSection('settings')}
           className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
-            section === 'settings' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
+            section === 'settings' ? 'bg-white text-brand-800 shadow-xs' : 'text-slate-600'
           }`}
         >
           الإعدادات
@@ -264,7 +264,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
               );
               setImportWaterOpen(true);
             }}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-teal-200 bg-teal-50 px-4 text-xs font-bold text-teal-800 hover:bg-teal-100"
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-brand-200 bg-brand-50 px-4 text-xs font-bold text-brand-800 hover:bg-brand-100"
           >
             <Download className="h-4 w-4" />
             <span>
@@ -277,7 +277,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
             className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
           >
             <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <UserPlus className="h-4 w-4 text-teal-700" />
+              <UserPlus className="h-4 w-4 text-brand-700" />
               <span>{editingUserId ? 'تعديل مستخدم' : 'إضافة مستخدم جديد'}</span>
             </h3>
             <input
@@ -317,7 +317,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
             <div className="flex gap-2">
               <button
                 type="submit"
-                className="min-h-[44px] flex-1 rounded-xl bg-teal-700 px-4 text-sm font-bold text-white hover:bg-teal-800"
+                className="min-h-[44px] flex-1 rounded-xl bg-brand-700 px-4 text-sm font-bold text-white hover:bg-brand-800"
               >
                 {editingUserId ? 'حفظ التعديل' : 'إضافة المستخدم'}
               </button>
@@ -383,7 +383,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
                       <button
                         type="button"
                         onClick={() => setPaymentUser(u)}
-                        className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-teal-50 px-3 text-xs font-bold text-teal-800 hover:bg-teal-100"
+                        className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-50 px-3 text-xs font-bold text-brand-800 hover:bg-brand-100"
                       >
                         <Banknote className="h-4 w-4" />
                         <span>تسجيل دفعة مالية</span>
@@ -397,7 +397,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
                           setUserPhone(u.whatsapp_phone ?? '');
                           setUserNotes(u.notes);
                         }}
-                        className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-teal-700"
+                        className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-brand-700"
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
@@ -432,7 +432,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
             className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
           >
             <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <Gauge className="h-4 w-4 text-teal-700" />
+              <Gauge className="h-4 w-4 text-brand-700" />
               <span>إضافة عداد جديد</span>
             </h3>
             <div className="grid grid-cols-2 gap-2">
@@ -441,7 +441,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
                 onClick={() => setMeterType('MAIN')}
                 className={`min-h-[44px] rounded-xl border text-xs font-bold ${
                   meterType === 'MAIN'
-                    ? 'border-teal-700 bg-teal-50 text-teal-800'
+                    ? 'border-brand-700 bg-brand-50 text-brand-800'
                     : 'border-slate-300 text-slate-600'
                 }`}
               >
@@ -452,7 +452,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
                 onClick={() => setMeterType('SUB')}
                 className={`min-h-[44px] rounded-xl border text-xs font-bold ${
                   meterType === 'SUB'
-                    ? 'border-teal-700 bg-teal-50 text-teal-800'
+                    ? 'border-brand-700 bg-brand-50 text-brand-800'
                     : 'border-slate-300 text-slate-600'
                 }`}
               >
@@ -508,7 +508,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
             )}
             <button
               type="submit"
-              className="min-h-[44px] w-full rounded-xl bg-teal-700 px-4 text-sm font-bold text-white hover:bg-teal-800"
+              className="min-h-[44px] w-full rounded-xl bg-brand-700 px-4 text-sm font-bold text-white hover:bg-brand-800"
             >
               إضافة العداد
             </button>
@@ -529,7 +529,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
                       <span
                         className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
                           m.type === 'MAIN'
-                            ? 'bg-teal-100 text-teal-800'
+                            ? 'bg-brand-100 text-brand-800'
                             : 'bg-indigo-100 text-indigo-800'
                         }`}
                       >
@@ -576,7 +576,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
             className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
           >
             <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <SettingsIcon className="h-4 w-4 text-teal-700" />
+              <SettingsIcon className="h-4 w-4 text-brand-700" />
               <span>إعدادات التسعيرة والتنبيهات</span>
             </h3>
 
@@ -629,7 +629,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
 
             <button
               type="submit"
-              className="min-h-[48px] w-full rounded-xl bg-teal-700 px-4 text-sm font-bold text-white hover:bg-teal-800"
+              className="min-h-[48px] w-full rounded-xl bg-brand-700 px-4 text-sm font-bold text-white hover:bg-brand-800"
             >
               حفظ الإعدادات
             </button>
@@ -706,7 +706,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
               type="button"
               disabled={checkingUpdate}
               onClick={handleCheckForUpdate}
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-teal-300 bg-teal-50 px-4 text-xs font-bold text-teal-900 transition hover:bg-teal-100 disabled:opacity-50"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-brand-300 bg-brand-50 px-4 text-xs font-bold text-brand-900 transition hover:bg-brand-100 disabled:opacity-50"
             >
               <RefreshCw className={`h-4 w-4 ${checkingUpdate ? 'animate-spin' : ''}`} />
               <span>{checkingUpdate ? 'جارٍ التحقق...' : 'التحقق من وجود تحديث'}</span>
@@ -752,7 +752,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
                     selectedWaterIds.length === allIds.length ? [] : allIds
                   );
                 }}
-                className="font-bold text-teal-700 hover:underline"
+                className="font-bold text-brand-700 hover:underline"
               >
                 {selectedWaterIds.length === unlinkedWaterResidents.length
                   ? 'إلغاء تحديد الكل'
@@ -805,7 +805,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
                   setImportingWater(false);
                 }
               }}
-              className="min-h-[44px] w-full rounded-xl bg-teal-700 px-4 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-xl bg-brand-700 px-4 text-sm font-bold text-white hover:bg-brand-800 disabled:opacity-50"
             >
               {importingWater
                 ? 'جاري الاستيراد...'

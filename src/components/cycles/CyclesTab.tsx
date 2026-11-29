@@ -175,7 +175,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                   type="button"
                   aria-label="تعديل اسم الدورة"
                   onClick={() => openEditTitle(openCycle)}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-teal-700"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-brand-700"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
@@ -187,7 +187,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
             </div>
             <div className="text-left">
               <p className="text-xs text-slate-500">السحب المسجل</p>
-              <p className="text-base font-bold tabular-nums text-teal-700">
+              <p className="text-base font-bold tabular-nums text-brand-700">
                 {formatKwh(totalConsumption)} ك.و
               </p>
             </div>
@@ -205,7 +205,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
           <button
             type="button"
             onClick={() => setShowScanResults((v) => !v)}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-teal-300 bg-teal-50 px-4 text-xs font-bold text-teal-900 transition hover:bg-teal-100"
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-brand-300 bg-brand-50 px-4 text-xs font-bold text-brand-900 transition hover:bg-brand-100"
           >
             <SearchCheck className="h-4 w-4" />
             <span>
@@ -341,7 +341,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                                 item.detectedAt
                               )
                             }
-                            className="flex min-h-[44px] items-center gap-1 rounded-xl bg-teal-700 px-4 text-xs font-bold text-white"
+                            className="flex min-h-[44px] items-center gap-1 rounded-xl bg-brand-700 px-4 text-xs font-bold text-white"
                           >
                             <UserCheck className="h-4 w-4" />
                             <span>تأكيد</span>
@@ -363,7 +363,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
           <button
             type="button"
             onClick={onOpenCycleClick}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-5 text-sm font-bold text-white hover:bg-teal-800"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-brand-700 px-5 text-sm font-bold text-white hover:bg-brand-800"
           >
             <Plus className="h-4 w-4" />
             <span>فتح دورة جديدة</span>
@@ -429,7 +429,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                       <button
                         type="button"
                         onClick={() => handleResolveGap(g.id!)}
-                        className="flex min-h-[44px] items-center gap-1 rounded-xl bg-teal-700 px-4 text-xs font-bold text-white"
+                        className="flex min-h-[44px] items-center gap-1 rounded-xl bg-brand-700 px-4 text-xs font-bold text-white"
                       >
                         <UserCheck className="h-4 w-4" />
                         <span>تأكيد</span>
@@ -485,7 +485,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                     setEditingClosedCycle(ec);
                     setPastCycleModalOpen(true);
                   }}
-                  className="min-h-[36px] rounded-lg bg-teal-700 px-3 font-bold text-white hover:bg-teal-800"
+                  className="min-h-[36px] rounded-lg bg-brand-700 px-3 font-bold text-white hover:bg-brand-800"
                 >
                   إقفال / تعديل
                 </button>
@@ -512,7 +512,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                         type="button"
                         aria-label="تعديل اسم الدورة"
                         onClick={() => openEditTitle(c)}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-teal-700"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-brand-700"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -523,7 +523,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                     </p>
                   </div>
                   <div className="text-left">
-                    <p className="text-xs font-bold tabular-nums text-teal-700">
+                    <p className="text-xs font-bold tabular-nums text-brand-700">
                       {c.bill_kwh_tenths !== null
                         ? `${formatKwh(c.bill_kwh_tenths)} ك.و`
                         : '—'}
@@ -540,7 +540,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                   <button
                     type="button"
                     onClick={() => setFinalViewCycle(c)}
-                    className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3 text-xs font-bold text-teal-900 hover:bg-teal-100"
+                    className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-brand-300 bg-brand-50 px-3 text-xs font-bold text-brand-900 hover:bg-brand-100"
                   >
                     <FileCheck2 className="h-4 w-4" />
                     <span>عرض النسخة النهائية</span>
@@ -559,7 +559,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                       setEditingClosedCycle(c);
                       setPastCycleModalOpen(true);
                     }}
-                    className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 text-xs font-bold text-teal-900 hover:bg-teal-100"
+                    className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 text-xs font-bold text-brand-900 hover:bg-brand-100"
                   >
                     <Pencil className="h-4 w-4" />
                     <span>تعديل الدورة</span>
@@ -582,7 +582,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                           }
                         }
                       }}
-                      className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-3 text-xs font-bold text-white hover:bg-teal-800"
+                      className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3 text-xs font-bold text-white hover:bg-brand-800"
                     >
                       <ArrowRightLeft className="h-4 w-4" />
                       <span>إزاحة القراءات الآن (تطبيق التحويل على القراءات)</span>
@@ -647,7 +647,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
           <div className="flex gap-2">
             <button
               type="submit"
-              className="min-h-[44px] flex-1 rounded-xl bg-teal-700 px-4 text-sm font-bold text-white hover:bg-teal-800"
+              className="min-h-[44px] flex-1 rounded-xl bg-brand-700 px-4 text-sm font-bold text-white hover:bg-brand-800"
             >
               حفظ الاسم
             </button>

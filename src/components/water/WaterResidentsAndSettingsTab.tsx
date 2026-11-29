@@ -33,7 +33,7 @@ interface WaterResidentsAndSettingsTabProps {
 export const WaterResidentsAndSettingsTab: React.FC<
   WaterResidentsAndSettingsTabProps
 > = ({ residents, electricityUsers, settings }) => {
-  const [subTab, setSubTab] = useState<'residents' | 'settings'>('residents');
+  const [subTab, setSubTab] = useState<'residents' | 'settings'>('settings');
 
   const [name, setName] = useState('');
   const [meterName, setMeterName] = useState('');
@@ -123,12 +123,12 @@ export const WaterResidentsAndSettingsTab: React.FC<
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-200/75 p-1.5">
+      <div className="grid grid-cols-1 gap-1.5 rounded-2xl bg-slate-200/75 p-1.5">
         <button
           type="button"
           onClick={() => setSubTab('residents')}
-          className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
-            subTab === 'residents' ? 'bg-white text-sky-800 shadow-xs' : 'text-slate-600'
+          className={`hidden min-h-[44px] rounded-xl text-xs font-bold transition ${
+            subTab === 'residents' ? 'bg-white text-brand-secondary-800 shadow-xs' : 'text-slate-600'
           }`}
         >
           سكان المياه والديون
@@ -137,7 +137,7 @@ export const WaterResidentsAndSettingsTab: React.FC<
           type="button"
           onClick={() => setSubTab('settings')}
           className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
-            subTab === 'settings' ? 'bg-white text-sky-800 shadow-xs' : 'text-slate-600'
+            subTab === 'settings' ? 'bg-white text-brand-secondary-800 shadow-xs' : 'text-slate-600'
           }`}
         >
           إعدادات الربط
@@ -156,7 +156,7 @@ export const WaterResidentsAndSettingsTab: React.FC<
               );
               setImportOpen(true);
             }}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 text-xs font-bold text-sky-800 hover:bg-sky-100"
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-brand-secondary-200 bg-brand-secondary-50 px-4 text-xs font-bold text-brand-secondary-800 hover:bg-brand-secondary-100"
           >
             <Download className="h-4 w-4" />
             <span>
@@ -169,7 +169,7 @@ export const WaterResidentsAndSettingsTab: React.FC<
             className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
           >
             <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <UserPlus className="h-4 w-4 text-sky-700" />
+              <UserPlus className="h-4 w-4 text-brand-secondary-700" />
               <span>{editingId ? 'تعديل ساكن مياه' : 'إضافة ساكن مياه جديد'}</span>
             </h3>
 
@@ -235,7 +235,7 @@ export const WaterResidentsAndSettingsTab: React.FC<
             <div className="flex gap-2">
               <button
                 type="submit"
-                className="min-h-[44px] flex-1 rounded-xl bg-sky-700 px-4 text-sm font-bold text-white hover:bg-sky-800"
+                className="min-h-[44px] flex-1 rounded-xl bg-brand-secondary-700 px-4 text-sm font-bold text-white hover:bg-brand-secondary-800"
               >
                 {editingId ? 'حفظ التعديل' : 'إضافة الساكن'}
               </button>
@@ -309,7 +309,7 @@ export const WaterResidentsAndSettingsTab: React.FC<
                     <button
                       type="button"
                       onClick={() => setPayResident(r)}
-                      className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-50 px-3 text-xs font-bold text-sky-800 hover:bg-sky-100"
+                      className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-secondary-50 px-3 text-xs font-bold text-brand-secondary-800 hover:bg-brand-secondary-100"
                     >
                       <Banknote className="h-4 w-4" />
                       <span>تسجيل دفعة موحدة</span>
@@ -352,7 +352,7 @@ export const WaterResidentsAndSettingsTab: React.FC<
       {subTab === 'settings' && (
         <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
           <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-            <SettingsIcon className="h-4 w-4 text-sky-700" />
+            <SettingsIcon className="h-4 w-4 text-brand-secondary-700" />
             <span>ربط مصدر فاتورة الكهرباء للمياه</span>
           </h3>
           <p className="text-xs text-slate-500">
@@ -382,7 +382,7 @@ export const WaterResidentsAndSettingsTab: React.FC<
               setMsg('تم حفظ الربط بنجاح');
               setTimeout(() => setMsg(''), 2500);
             }}
-            className="min-h-[44px] w-full rounded-xl bg-sky-700 px-4 text-sm font-bold text-white"
+            className="min-h-[44px] w-full rounded-xl bg-brand-secondary-700 px-4 text-sm font-bold text-white"
           >
             حفظ الإعدادات
           </button>
@@ -441,7 +441,7 @@ export const WaterResidentsAndSettingsTab: React.FC<
           />
           <button
             type="submit"
-            className="min-h-[48px] w-full rounded-xl bg-sky-700 px-4 text-sm font-bold text-white"
+            className="min-h-[48px] w-full rounded-xl bg-brand-secondary-700 px-4 text-sm font-bold text-white"
           >
             حفظ الدفعة
           </button>
@@ -472,7 +472,7 @@ export const WaterResidentsAndSettingsTab: React.FC<
                     selectedImportIds.length === allIds.length ? [] : allIds
                   );
                 }}
-                className="font-bold text-sky-700 hover:underline"
+                className="font-bold text-brand-secondary-700 hover:underline"
               >
                 {selectedImportIds.length === unlinkedElectricityUsers.length
                   ? 'إلغاء تحديد الكل'
@@ -525,7 +525,7 @@ export const WaterResidentsAndSettingsTab: React.FC<
                   setImporting(false);
                 }
               }}
-              className="min-h-[44px] w-full rounded-xl bg-sky-700 px-4 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-xl bg-brand-secondary-700 px-4 text-sm font-bold text-white hover:bg-brand-secondary-800 disabled:opacity-50"
             >
               {importing
                 ? 'جاري الاستيراد...'

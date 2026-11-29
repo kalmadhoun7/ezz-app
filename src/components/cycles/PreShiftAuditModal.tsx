@@ -74,7 +74,7 @@ export const PreShiftAuditModal: React.FC<PreShiftAuditModalProps> = ({
                     <p className="font-bold text-slate-800">
                       {formatKwh(r.prev_reading_tenths)} ← {formatKwh(r.curr_reading_tenths)}
                     </p>
-                    <p className="text-teal-700">{formatKwh(r.consumption_tenths)} ك.و</p>
+                    <p className="text-brand-700">{formatKwh(r.consumption_tenths)} ك.و</p>
                   </div>
                 </div>
               ))}

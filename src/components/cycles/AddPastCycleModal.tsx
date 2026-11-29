@@ -273,7 +273,7 @@ export const AddPastCycleModal: React.FC<AddPastCycleModalProps> = ({
         <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
           <div className="flex items-center justify-between text-xs font-bold text-slate-800">
             <span>سحب وخصم المستخدمين في الدورة:</span>
-            <span className="tabular-nums text-teal-700">
+            <span className="tabular-nums text-brand-700">
               المجموع: {formatKwh(totalEnteredKwh)} ك.و
             </span>
           </div>

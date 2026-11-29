@@ -80,7 +80,7 @@ export const GapDetectionModal: React.FC<GapDetectionModalProps> = ({
                 type="button"
                 disabled={!selectedGapUserId && !users[0]?.id}
                 onClick={() => onAssignToUser(selectedGapUserId || users[0]?.id!)}
-                className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 text-sm font-bold text-white transition hover:bg-teal-800 disabled:opacity-50"
+                className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-brand-700 px-4 text-sm font-bold text-white transition hover:bg-brand-800 disabled:opacity-50"
               >
                 <UserCheck className="h-4 w-4" />
                 <span>إسناد وحفظ</span>

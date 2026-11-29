@@ -76,15 +76,15 @@ export const WaterDashboardTab: React.FC<WaterDashboardTabProps> = ({
   return (
     <div className="space-y-4 pb-20">
       {openCycle ? (
-        <div className="rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-700 to-sky-800 p-4 text-white shadow-sm">
+        <div className="rounded-2xl border border-brand-secondary-200 bg-gradient-to-br from-brand-secondary-700 to-brand-secondary-800 p-4 text-white shadow-sm">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-sky-100">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-brand-secondary-100">
                 <Droplets className="h-3 w-3" />
                 دورة مياه مفتوحة
               </span>
               <h2 className="mt-1.5 text-lg font-bold">{openCycle.title}</h2>
-              <p className="mt-0.5 flex items-center gap-1 text-xs text-sky-100">
+              <p className="mt-0.5 flex items-center gap-1 text-xs text-brand-secondary-100">
                 <Calendar className="h-3.5 w-3.5" />
                 <span>بدأت في {formatDateAr(openCycle.start_date)}</span>
               </p>
@@ -93,27 +93,27 @@ export const WaterDashboardTab: React.FC<WaterDashboardTabProps> = ({
 
           <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-black/15 p-3 text-center sm:grid-cols-4">
             <div>
-              <p className="text-[11px] text-sky-100">إجمالي الأكواب المسجلة</p>
-              <p className="mt-0.5 text-base font-bold tabular-nums text-sky-100">
+              <p className="text-[11px] text-brand-secondary-100">إجمالي الأكواب المسجلة</p>
+              <p className="mt-0.5 text-base font-bold tabular-nums text-brand-secondary-100">
                 {formatWaterCups(totalCups)} كوب
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-sky-100">سحب كهرباء العمارة</p>
+              <p className="text-[11px] text-brand-secondary-100">سحب كهرباء العمارة</p>
               <p className="mt-0.5 text-base font-bold tabular-nums text-amber-200">
                 {buildingBreakdown
                   ? `${formatKwh(buildingBreakdown.kwhTenths)} ك.و`
                   : '—'}
               </p>
               {buildingBreakdown && (
-                <p className="text-[10px] tabular-nums text-sky-200">
+                <p className="text-[10px] tabular-nums text-brand-secondary-200">
                   {formatCurrency(buildingBreakdown.netAmountAgorot)}{' '}
                   {settings.currency_symbol}
                 </p>
               )}
             </div>
             <div>
-              <p className="text-[11px] text-sky-100">سعر الكوب (تقديري)</p>
+              <p className="text-[11px] text-brand-secondary-100">سعر الكوب (تقديري)</p>
               <p className="mt-0.5 text-base font-bold tabular-nums text-emerald-200">
                 {totalCups > 0 && buildingBreakdown
                   ? `${formatCurrency(estimatedPricePerCupAgorot)} ${
@@ -123,7 +123,7 @@ export const WaterDashboardTab: React.FC<WaterDashboardTabProps> = ({
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-sky-100">السكان المسجلة قراءاتهم</p>
+              <p className="text-[11px] text-brand-secondary-100">السكان المسجلة قراءاتهم</p>
               <p className="mt-0.5 text-base font-bold tabular-nums">
                 {readings.length} / {residents.length}
               </p>
@@ -141,7 +141,7 @@ export const WaterDashboardTab: React.FC<WaterDashboardTabProps> = ({
           <button
             type="button"
             onClick={onOpenCycleClick}
-            className="min-h-[44px] rounded-xl bg-sky-700 px-5 text-sm font-bold text-white hover:bg-sky-800"
+            className="min-h-[44px] rounded-xl bg-brand-secondary-700 px-5 text-sm font-bold text-white hover:bg-brand-secondary-800"
           >
             + فتح دورة مياه جديدة
           </button>
@@ -178,7 +178,7 @@ export const WaterDashboardTab: React.FC<WaterDashboardTabProps> = ({
                       {formatWaterCups(r.prev_reading_thousandths)} ←{' '}
                       {formatWaterCups(r.curr_reading_thousandths)}
                       <span className="mx-1.5 text-slate-300">|</span>
-                      <span className="text-sky-700">
+                      <span className="text-brand-secondary-700">
                         {formatWaterCups(r.consumption_thousandths)} كوب
                       </span>
                     </p>
@@ -209,7 +209,7 @@ export const WaterDashboardTab: React.FC<WaterDashboardTabProps> = ({
         <button
           type="button"
           onClick={onAddReadingClick}
-          className="fixed bottom-20 left-4 z-20 flex min-h-[52px] items-center gap-2 rounded-2xl bg-sky-700 px-5 text-sm font-bold text-white shadow-lg transition hover:bg-sky-800 active:scale-[0.98] sm:left-[calc(50%-20rem+1rem)]"
+          className="fixed bottom-20 left-4 z-20 flex min-h-[52px] items-center gap-2 rounded-2xl bg-accent-500 px-5 text-sm font-bold text-brand-950 shadow-lg transition hover:bg-accent-400 active:scale-[0.98] sm:left-[calc(50%-20rem+1rem)]"
         >
           <Plus className="h-5 w-5" />
           <span>تسجيل قراءة مياه</span>

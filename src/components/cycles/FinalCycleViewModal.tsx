@@ -77,11 +77,11 @@ export const FinalCycleViewModal: React.FC<FinalCycleViewModalProps> = ({
               {userRows.map((row) => (
                 <div
                   key={row.userId}
-                  className="flex items-center justify-between rounded-xl border border-teal-100 bg-teal-50/50 p-2.5"
+                  className="flex items-center justify-between rounded-xl border border-brand-100 bg-brand-50/50 p-2.5"
                 >
                   <span className="font-bold text-slate-900">{row.userName}</span>
                   <div className="text-left tabular-nums">
-                    <span className="font-bold text-teal-800">
+                    <span className="font-bold text-brand-800">
                       {formatKwh(row.consumptionTenths)} ك.و
                     </span>
                     <span className="mx-1.5 text-slate-300">|</span>
@@ -117,7 +117,7 @@ export const FinalCycleViewModal: React.FC<FinalCycleViewModalProps> = ({
                     <p className="font-bold text-slate-800">
                       {formatKwh(r.prev_reading_tenths)} ← {formatKwh(r.curr_reading_tenths)}
                     </p>
-                    <p className="text-teal-700">{formatKwh(r.consumption_tenths)} ك.و</p>
+                    <p className="text-brand-700">{formatKwh(r.consumption_tenths)} ك.و</p>
                   </div>
                 </div>
               ))}

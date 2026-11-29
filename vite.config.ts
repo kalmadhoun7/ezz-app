@@ -15,7 +15,7 @@ export default defineConfig({
         name: 'حاسبة العداد المشترك',
         short_name: 'حاسبة العداد',
         description: 'إدارة ومحاسبة قراءات عداد الكهرباء المشترك أوفلاين',
-        theme_color: '#0f766e',
+        theme_color: '#253c6d',
         background_color: '#f8fafc',
         display: 'standalone',
         dir: 'rtl',

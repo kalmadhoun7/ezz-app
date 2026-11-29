@@ -358,7 +358,7 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
       headerExtra={
         step === 2 ? (
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold tabular-nums">
-            <span className="rounded-lg bg-sky-100 px-2 py-0.5 text-sky-900">
+            <span className="rounded-lg bg-brand-secondary-100 px-2 py-0.5 text-brand-secondary-900">
               أكواب المياه: {formatCurrency(liveTotals.netWaterCupsAgorot)}{' '}
               {settings.currency_symbol}
             </span>
@@ -383,7 +383,7 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
                   }`
                 : 'متطابق'}
             </span>
-            <span className="rounded-lg bg-teal-100 px-2 py-0.5 text-teal-900">
+            <span className="rounded-lg bg-brand-100 px-2 py-0.5 text-brand-900">
               كهرباء: {formatCurrency(liveTotals.totalElecAgorot)}{' '}
               {settings.currency_symbol}
             </span>
@@ -484,7 +484,7 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
                   onClick={() => setDiscountMode('NET_BUILDING_BILL')}
                   className={`w-full rounded-xl border p-2.5 text-right text-xs font-bold ${
                     discountMode === 'NET_BUILDING_BILL'
-                      ? 'border-sky-700 bg-sky-50 text-sky-900'
+                      ? 'border-brand-secondary-700 bg-brand-secondary-50 text-brand-secondary-900'
                       : 'border-slate-200 bg-white text-slate-700'
                   }`}
                 >
@@ -495,7 +495,7 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
                   onClick={() => setDiscountMode('GROSS_WITH_MANUAL_DISCOUNT')}
                   className={`w-full rounded-xl border p-2.5 text-right text-xs font-bold ${
                     discountMode === 'GROSS_WITH_MANUAL_DISCOUNT'
-                      ? 'border-sky-700 bg-sky-50 text-sky-900'
+                      ? 'border-brand-secondary-700 bg-brand-secondary-50 text-brand-secondary-900'
                       : 'border-slate-200 bg-white text-slate-700'
                   }`}
                 >
@@ -507,7 +507,7 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
 
           {step === 2 && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 rounded-xl bg-sky-700 px-3 py-2 text-xs font-bold text-white">
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-brand-secondary-700 px-3 py-2 text-xs font-bold text-white">
                 <span>
                   إجمالي الأكواب: {formatWaterCups(pricing.totalCupsThousandths)} كوب
                 </span>
@@ -526,7 +526,7 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
                   <button
                     type="button"
                     onClick={handleEqualDistributeDiscount}
-                    className="rounded-lg bg-sky-700 px-2.5 py-1 text-white"
+                    className="rounded-lg bg-brand-secondary-700 px-2.5 py-1 text-white"
                   >
                     توزيع بالتساوي
                   </button>
@@ -566,7 +566,7 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-bold text-slate-900">{res.name}</span>
-                        <span className="rounded-full bg-sky-100 px-2.5 py-0.5 font-bold tabular-nums text-sky-900">
+                        <span className="rounded-full bg-brand-secondary-100 px-2.5 py-0.5 font-bold tabular-nums text-brand-secondary-900">
                           الصافي: {formatCurrency(finalRounded)} {settings.currency_symbol}
                         </span>
                       </div>
@@ -697,7 +697,7 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="flex min-h-[44px] items-center gap-1 rounded-xl bg-sky-700 px-5 text-sm font-bold text-white hover:bg-sky-800"
+                className="flex min-h-[44px] items-center gap-1 rounded-xl bg-brand-secondary-700 px-5 text-sm font-bold text-white hover:bg-brand-secondary-800"
               >
                 <span>التالي: القراءات والخصومات</span>
                 <ArrowLeft className="h-4 w-4" />

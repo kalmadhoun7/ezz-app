@@ -16,13 +16,13 @@ import { AddReadingTab } from './components/readings/AddReadingTab';
 import { CyclesTab } from './components/cycles/CyclesTab';
 import { OpenCycleModal } from './components/cycles/OpenCycleModal';
 import { ClosingWizardModal } from './components/cycles/ClosingWizardModal';
-import { ReportsTab } from './components/reports/ReportsTab';
+import { UnifiedReportsTab } from './components/reports/UnifiedReportsTab';
+import { PeopleTab } from './components/people/PeopleTab';
 import { UsersAndSettingsTab } from './components/settings/UsersAndSettingsTab';
 import { WaterDashboardTab } from './components/water/WaterDashboardTab';
 import { WaterAddReadingTab } from './components/water/WaterAddReadingTab';
 import { WaterCyclesTab } from './components/water/WaterCyclesTab';
 import { WaterClosingWizardModal } from './components/water/WaterClosingWizardModal';
-import { WaterReportsTab } from './components/water/WaterReportsTab';
 import { WaterResidentsAndSettingsTab } from './components/water/WaterResidentsAndSettingsTab';
 import { OpenWaterCycleModal } from './components/water/OpenWaterCycleModal';
 
@@ -159,19 +159,26 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24">
+    <div className="min-h-screen bg-slate-50 pb-[calc(6rem+env(safe-area-inset-bottom))]">
       <TopHeader
         section={appSection}
         onChangeSection={(s) => {
           setAppSection(s);
-          setActiveTab('dashboard');
+          if (!['people', 'reports', 'settings'].includes(activeTab)) setActiveTab('dashboard');
         }}
         mainMeters={mainMeters}
         activeMeterId={activeMeterId}
         onSelectMeter={setActiveMeterId}
+        onSettingsClick={() => setActiveTab('settings')}
       />
 
       <main className="mx-auto max-w-2xl px-4 py-4">
+        {activeTab === 'people' && (
+          <PeopleTab users={users} residents={waterResidents} settings={settings} />
+        )}
+        {activeTab === 'reports' && (
+          <UnifiedReportsTab activeMainMeter={activeMainMeter} electricityCycles={meterCycles} electricityUsers={users} waterCycles={waterCycles} waterResidents={waterResidents} settings={settings} />
+        )}
         {appSection === 'electricity' ? (
           <>
             {activeTab === 'dashboard' && (
@@ -220,17 +227,6 @@ export function App() {
               />
             )}
 
-            {activeTab === 'reports' && (
-              <ReportsTab
-                activeMainMeter={activeMainMeter}
-                cycles={meterCycles}
-                users={users}
-                waterResidents={waterResidents}
-                waterCycles={waterCycles}
-                settings={settings}
-              />
-            )}
-
             {activeTab === 'settings' && (
               <UsersAndSettingsTab
                 users={users}
@@ -276,14 +272,6 @@ export function App() {
                 settings={settings}
                 onOpenCycleClick={() => setWaterOpenCycleModalOpen(true)}
                 onStartClosingWizard={() => setWaterClosingWizardOpen(true)}
-              />
-            )}
-
-            {activeTab === 'reports' && (
-              <WaterReportsTab
-                cycles={waterCycles}
-                residents={waterResidents}
-                settings={settings}
               />
             )}
 

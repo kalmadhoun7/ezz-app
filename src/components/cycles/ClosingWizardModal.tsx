@@ -497,7 +497,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
             <div
               key={s}
               className={`h-1.5 rounded-full ${
-                s <= step ? 'bg-teal-700' : 'bg-slate-200'
+                s <= step ? 'bg-brand-700' : 'bg-slate-200'
               }`}
             />
           ))}
@@ -559,7 +559,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                 <p className="text-[11px] font-semibold text-slate-500">
                   إجمالي سحب الفاتورة
                 </p>
-                <p className="mt-0.5 text-base font-bold tabular-nums text-teal-800">
+                <p className="mt-0.5 text-base font-bold tabular-nums text-brand-800">
                   {formatKwh(billKwhTenths)} ك.و
                 </p>
                 <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
@@ -695,7 +695,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                   </div>
                   <div>
                     <p className="text-slate-500">مجموع القراءات</p>
-                    <p className="mt-0.5 font-bold tabular-nums text-teal-800">
+                    <p className="mt-0.5 font-bold tabular-nums text-brand-800">
                       {formatKwh(discrepancyReport.recordedKwhTenths)} ك.و
                     </p>
                   </div>
@@ -822,7 +822,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                       type="button"
                       onClick={handleAutoDistributeLoss}
                       disabled={selectedLossUsers.length === 0}
-                      className="min-h-[44px] rounded-xl bg-teal-700 px-3 text-xs font-bold text-white disabled:opacity-40"
+                      className="min-h-[44px] rounded-xl bg-brand-700 px-3 text-xs font-bold text-white disabled:opacity-40"
                     >
                       توزيع نسبي تلقائي
                     </button>
@@ -913,7 +913,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                   className={`rounded-full px-3 py-1 text-xs font-bold tabular-nums ${
                     remainingSourceTenths < 0
                       ? 'bg-rose-100 text-rose-800'
-                      : 'bg-teal-100 text-teal-900'
+                      : 'bg-brand-100 text-brand-900'
                   }`}
                 >
                   المتبقي للمصدر: {formatKwh(remainingSourceTenths)} ك.و
@@ -956,7 +956,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                       onClick={() => setTransferMode('SHIFT_READINGS')}
                       className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition ${
                         transferMode === 'SHIFT_READINGS'
-                          ? 'border-teal-700 bg-teal-700 text-white'
+                          ? 'border-brand-700 bg-brand-700 text-white'
                           : 'border-slate-300 bg-slate-50 text-slate-700'
                       }`}
                     >
@@ -967,7 +967,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                       onClick={() => setTransferMode('FINANCIAL_ONLY')}
                       className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition ${
                         transferMode === 'FINANCIAL_ONLY'
-                          ? 'border-teal-700 bg-teal-700 text-white'
+                          ? 'border-brand-700 bg-brand-700 text-white'
                           : 'border-slate-300 bg-slate-50 text-slate-700'
                       }`}
                     >
@@ -1004,7 +1004,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                                     {formatKwh(q)}
                                   </span>
                                 ))}
-                                <span className="font-bold text-teal-800">
+                                <span className="font-bold text-brand-800">
                                   = {formatKwh(currentKwh)} ك.و
                                 </span>
                               </p>
@@ -1046,7 +1046,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
               4. معاينة الدمج السلس والنسخة الأصلية الصامتة
             </h4>
 
-            <div className="rounded-xl border border-teal-200 bg-teal-50 p-3.5 text-xs leading-relaxed text-teal-900">
+            <div className="rounded-xl border border-brand-200 bg-brand-50 p-3.5 text-xs leading-relaxed text-brand-900">
               <p className="font-bold">سيتم تنفيذ الآتي تلقائياً عند الإقفال:</p>
               <ul className="mt-1.5 list-inside list-disc space-y-1">
                 <li>
@@ -1077,7 +1077,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                     className="flex items-center justify-between text-xs font-semibold"
                   >
                     <span>{u?.name ?? 'مستخدم'}</span>
-                    <span className="tabular-nums text-teal-800">
+                    <span className="tabular-nums text-brand-800">
                       {formatKwh(kwh)} ك.و
                     </span>
                   </div>
@@ -1104,7 +1104,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
               </div>
               <div>
                 <p className="text-slate-500">مبلغ فاتورة الموزع</p>
-                <p className="mt-0.5 text-sm font-bold tabular-nums text-teal-800">
+                <p className="mt-0.5 text-sm font-bold tabular-nums text-brand-800">
                   {formatCurrency(billAmountAgorot)} {settings.currency_symbol}
                 </p>
               </div>
@@ -1206,7 +1206,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                     onClick={() => setSurchargeMode('RECALCULATE_RATE')}
                     className={`min-h-[44px] rounded-xl border px-2 text-xs font-bold ${
                       surchargeMode === 'RECALCULATE_RATE'
-                        ? 'border-teal-700 bg-teal-700 text-white'
+                        ? 'border-brand-700 bg-brand-700 text-white'
                         : 'border-amber-300 bg-white text-amber-950'
                     }`}
                   >
@@ -1220,7 +1220,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                     }}
                     className={`min-h-[44px] rounded-xl border px-2 text-xs font-bold ${
                       surchargeMode === 'DISTRIBUTE_SURCHARGE'
-                        ? 'border-teal-700 bg-teal-700 text-white'
+                        ? 'border-brand-700 bg-brand-700 text-white'
                         : 'border-amber-300 bg-white text-amber-950'
                     }`}
                   >
@@ -1321,7 +1321,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                 setError('');
                 setStep((s) => (s + 1) as 1 | 2 | 3 | 4 | 5);
               }}
-              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-teal-700 px-5 text-sm font-bold text-white hover:bg-teal-800"
+              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-brand-700 px-5 text-sm font-bold text-white hover:bg-brand-800"
             >
               <span>
                 {step === 2 && step2Phase === 'AUDIT' && totalLossTenths - assignedGapsTenths > 0

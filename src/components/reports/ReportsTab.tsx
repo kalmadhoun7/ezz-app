@@ -521,7 +521,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
           type="button"
           onClick={() => setQueryMode('cycle')}
           className={`min-h-[44px] rounded-xl px-1 text-xs font-bold transition ${
-            queryMode === 'cycle' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
+            queryMode === 'cycle' ? 'bg-white text-brand-800 shadow-xs' : 'text-slate-600'
           }`}
         >
           الدورة / التاريخ
@@ -530,7 +530,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
           type="button"
           onClick={() => setQueryMode('range')}
           className={`min-h-[44px] rounded-xl px-1 text-xs font-bold transition ${
-            queryMode === 'range' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
+            queryMode === 'range' ? 'bg-white text-brand-800 shadow-xs' : 'text-slate-600'
           }`}
         >
           نطاق القراءات
@@ -539,7 +539,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
           type="button"
           onClick={() => setQueryMode('statement')}
           className={`min-h-[44px] rounded-xl px-1 text-xs font-bold transition ${
-            queryMode === 'statement' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
+            queryMode === 'statement' ? 'bg-white text-brand-800 shadow-xs' : 'text-slate-600'
           }`}
         >
           كشف حساب
@@ -556,7 +556,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               onClick={() => setInvoiceMode('COMPACT')}
               className={`min-h-[38px] rounded-lg px-3 text-xs font-bold ${
                 invoiceMode === 'COMPACT'
-                  ? 'bg-teal-700 text-white'
+                  ? 'bg-brand-700 text-white'
                   : 'bg-slate-100 text-slate-700'
               }`}
             >
@@ -567,7 +567,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               onClick={() => setInvoiceMode('DETAILED')}
               className={`min-h-[38px] rounded-lg px-3 text-xs font-bold ${
                 invoiceMode === 'DETAILED'
-                  ? 'bg-teal-700 text-white'
+                  ? 'bg-brand-700 text-white'
                   : 'bg-slate-100 text-slate-700'
               }`}
             >
@@ -687,7 +687,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                   </div>
                   <div>
                     <p className="text-[11px] text-slate-500">قيمة الفاتورة</p>
-                    <p className="font-bold text-teal-800">
+                    <p className="font-bold text-brand-800">
                       {activeCycleObj.bill_amount_agorot != null
                         ? `${formatCurrency(activeCycleObj.bill_amount_agorot)} ${
                             settings.currency_symbol
@@ -720,7 +720,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                     الداخلون للمياه
                     {cycleReconciliation.hasClosedWaterCycle ? ' (مغلقة)' : ' (كهرباء العمارة)'}
                   </p>
-                  <p className="font-bold text-sky-800">
+                  <p className="font-bold text-brand-secondary-800">
                     {formatCurrency(cycleReconciliation.internalWaterTotalAgorot)}{' '}
                     {settings.currency_symbol}
                   </p>
@@ -785,7 +785,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                         )}
                       </div>
                       <div className="text-left">
-                        <p className="text-sm font-bold tabular-nums text-teal-800">
+                        <p className="text-sm font-bold tabular-nums text-brand-800">
                           {formatCurrency(row.netAmountAgorot)} {settings.currency_symbol}
                         </p>
                         {isDetailed && (
@@ -836,7 +836,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                           <button
                             type="button"
                             onClick={() => handleShare(row)}
-                            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-3 text-xs font-bold text-white"
+                            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3 text-xs font-bold text-white"
                           >
                             <Share2 className="h-4 w-4" />
                             <span>مشاركة</span>
@@ -885,7 +885,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                 >
                   <span className="text-sm font-bold text-slate-900">{r.userName}</span>
                   <div className="text-left tabular-nums">
-                    <p className="text-sm font-bold text-teal-800">
+                    <p className="text-sm font-bold text-brand-800">
                       {formatKwh(r.consumptionTenths)} ك.و
                     </p>
                     <p className="text-xs text-slate-500">
@@ -923,7 +923,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                 setEditPayNotes('');
                 setPayEditErr('');
               }}
-              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-teal-700 px-3 text-xs font-bold text-white hover:bg-teal-800"
+              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-brand-700 px-3 text-xs font-bold text-white hover:bg-brand-800"
             >
               <span>+ تسجيل دفعة</span>
             </button>
@@ -983,7 +983,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                   </p>
                 </div>
                 <div className="text-left tabular-nums">
-                  <p className="text-sm font-bold text-teal-800">
+                  <p className="text-sm font-bold text-brand-800">
                     {formatCurrency(r.netAmountAgorot)} {settings.currency_symbol}
                   </p>
                   <p className="text-[11px] text-slate-500">
@@ -1128,7 +1128,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
           )}
           <button
             type="submit"
-            className="min-h-[44px] w-full rounded-xl bg-teal-700 px-4 text-sm font-bold text-white hover:bg-teal-800"
+            className="min-h-[44px] w-full rounded-xl bg-brand-700 px-4 text-sm font-bold text-white hover:bg-brand-800"
           >
             حفظ تعديل الدفعة
           </button>

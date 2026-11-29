@@ -295,7 +295,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
       headerExtra={
         step === 3 ? (
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold tabular-nums">
-            <span className="rounded-lg bg-sky-100 px-2 py-0.5 text-sky-900">
+            <span className="rounded-lg bg-brand-secondary-100 px-2 py-0.5 text-brand-secondary-900">
               أكواب المياه: {formatCurrency(step3LiveTotals.netWaterCupsAgorot)}{' '}
               {settings.currency_symbol}
             </span>
@@ -320,7 +320,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
                   }`
                 : 'متطابق'}
             </span>
-            <span className="rounded-lg bg-teal-100 px-2 py-0.5 text-teal-900">
+            <span className="rounded-lg bg-brand-100 px-2 py-0.5 text-brand-900">
               كهرباء: {formatCurrency(step3LiveTotals.totalElecAgorot)}{' '}
               {settings.currency_symbol}
             </span>
@@ -338,7 +338,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
           {[1, 2, 3].map((s) => (
             <div
               key={s}
-              className={`h-1.5 rounded-full ${s <= step ? 'bg-sky-700' : 'bg-slate-200'}`}
+              className={`h-1.5 rounded-full ${s <= step ? 'bg-brand-secondary-700' : 'bg-slate-200'}`}
             />
           ))}
         </div>
@@ -402,28 +402,28 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
                 </div>
 
                 {buildingBreakdown && (
-                  <div className="grid grid-cols-2 gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs">
+                  <div className="grid grid-cols-2 gap-2 rounded-xl border border-brand-secondary-200 bg-brand-secondary-50 p-3 text-xs">
                     <div>
-                      <p className="text-sky-700">سحب العمارة (كهرباء)</p>
-                      <p className="font-bold tabular-nums text-sky-950">
+                      <p className="text-brand-secondary-700">سحب العمارة (كهرباء)</p>
+                      <p className="font-bold tabular-nums text-brand-secondary-950">
                         {formatKwh(buildingBreakdown.kwhTenths)} ك.و
                       </p>
                     </div>
                     <div>
-                      <p className="text-sky-700">إجمالي الأكواب (مياه)</p>
-                      <p className="font-bold tabular-nums text-sky-950">
+                      <p className="text-brand-secondary-700">إجمالي الأكواب (مياه)</p>
+                      <p className="font-bold tabular-nums text-brand-secondary-950">
                         {formatWaterCups(totalCupsThousandths)} كوب
                       </p>
                     </div>
                     <div>
-                      <p className="text-sky-700">المبلغ قبل الخصم</p>
+                      <p className="text-brand-secondary-700">المبلغ قبل الخصم</p>
                       <p className="font-bold tabular-nums text-slate-900">
                         {formatCurrency(buildingBreakdown.grossAmountAgorot)}{' '}
                         {settings.currency_symbol}
                       </p>
                     </div>
                     <div>
-                      <p className="text-sky-700">خصم العمارة</p>
+                      <p className="text-brand-secondary-700">خصم العمارة</p>
                       <p className="font-bold tabular-nums text-emerald-700">
                         {formatCurrency(buildingBreakdown.discountAgorot)}{' '}
                         {settings.currency_symbol} ({formatKwh(buildingBreakdown.discountKwhTenths)}{' '}
@@ -462,7 +462,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
                 onClick={() => setDiscountMode('NET_BUILDING_BILL')}
                 className={`w-full rounded-xl border p-3 text-right transition ${
                   discountMode === 'NET_BUILDING_BILL'
-                    ? 'border-sky-700 bg-sky-50'
+                    ? 'border-brand-secondary-700 bg-brand-secondary-50'
                     : 'border-slate-200 bg-white'
                 }`}
               >
@@ -479,7 +479,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
                 onClick={() => setDiscountMode('GROSS_WITH_MANUAL_DISCOUNT')}
                 className={`w-full rounded-xl border p-3 text-right transition ${
                   discountMode === 'GROSS_WITH_MANUAL_DISCOUNT'
-                    ? 'border-sky-700 bg-sky-50'
+                    ? 'border-brand-secondary-700 bg-brand-secondary-50'
                     : 'border-slate-200 bg-white'
                 }`}
               >
@@ -493,8 +493,8 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
               </button>
             </div>
 
-            <div className="rounded-xl border border-sky-200 bg-sky-700 p-4 text-center text-white">
-              <p className="text-xs text-sky-100">سعر الكوب المحتسب لهذه الدورة</p>
+            <div className="rounded-xl border border-brand-secondary-200 bg-brand-secondary-700 p-4 text-center text-white">
+              <p className="text-xs text-brand-secondary-100">سعر الكوب المحتسب لهذه الدورة</p>
               <p className="mt-1 text-2xl font-bold tabular-nums">
                 {formatCurrency(pricePerCupAgorot)} {settings.currency_symbol} / كوب
               </p>
@@ -520,7 +520,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
                 <button
                   type="button"
                   onClick={handleEqualDistributeDiscount}
-                  className="min-h-[38px] rounded-xl bg-sky-700 px-3 text-xs font-bold text-white"
+                  className="min-h-[38px] rounded-xl bg-brand-secondary-700 px-3 text-xs font-bold text-white"
                 >
                   توزيع بالتساوي
                 </button>
@@ -580,7 +580,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
                           </span>
                         )}
                       </div>
-                      <span className="rounded-full bg-sky-100 px-2.5 py-0.5 font-bold tabular-nums text-sky-900">
+                      <span className="rounded-full bg-brand-secondary-100 px-2.5 py-0.5 font-bold tabular-nums text-brand-secondary-900">
                         الصافي: {formatCurrency(finalRounded)} {settings.currency_symbol}
                       </span>
                     </div>
@@ -588,14 +588,14 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
                     <div className="grid grid-cols-2 gap-2 rounded-xl bg-white p-2.5 tabular-nums">
                       <div>
                         <p className="text-[11px] text-slate-500">سحب المياه</p>
-                        <p className="font-bold text-sky-800">
+                        <p className="font-bold text-brand-secondary-800">
                           {formatWaterCups(cups)} كوب = {formatCurrency(waterAmt)}{' '}
                           {settings.currency_symbol}
                         </p>
                       </div>
                       <div>
                         <p className="text-[11px] text-slate-500">سحب الكهرباء</p>
-                        <p className="font-bold text-teal-800">
+                        <p className="font-bold text-brand-800">
                           {elecAmt > 0
                             ? `${formatKwh(elecKwh)} ك.و = ${formatCurrency(elecAmt)} ${
                                 settings.currency_symbol
@@ -658,7 +658,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
               type="button"
               disabled={closedElectricityCycles.length === 0 || totalCupsThousandths <= 0}
               onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3)}
-              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-sky-700 px-5 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-40"
+              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-brand-secondary-700 px-5 text-sm font-bold text-white hover:bg-brand-secondary-800 disabled:opacity-40"
             >
               <span>التالي</span>
               <ArrowLeft className="h-4 w-4" />

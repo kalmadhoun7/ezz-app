@@ -70,7 +70,7 @@ export const UserSearchSelect: React.FC<UserSearchSelectProps> = ({
             }
           }}
           placeholder={placeholder}
-          className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white pr-9 pl-9 text-sm font-semibold text-slate-900 focus:border-sky-600 focus:outline-none"
+          className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white pr-9 pl-9 text-sm font-semibold text-slate-900 focus:border-brand-secondary-600 focus:outline-none"
         />
         {(query || value !== 0) && (
           <button
@@ -108,7 +108,7 @@ export const UserSearchSelect: React.FC<UserSearchSelectProps> = ({
                   }}
                   className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-right text-sm font-semibold transition ${
                     isSelected
-                      ? 'bg-sky-50 text-sky-900'
+                      ? 'bg-brand-secondary-50 text-brand-secondary-900'
                       : 'text-slate-800 hover:bg-slate-50'
                   }`}
                 >

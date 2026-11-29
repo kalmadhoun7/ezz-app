@@ -229,7 +229,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
           type="button"
           onClick={() => setReportTab('cycle')}
           className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
-            reportTab === 'cycle' ? 'bg-white text-sky-800 shadow-xs' : 'text-slate-600'
+            reportTab === 'cycle' ? 'bg-white text-brand-secondary-800 shadow-xs' : 'text-slate-600'
           }`}
         >
           تقرير الدورة
@@ -239,7 +239,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
           onClick={() => setReportTab('statement')}
           className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
             reportTab === 'statement'
-              ? 'bg-white text-sky-800 shadow-xs'
+              ? 'bg-white text-brand-secondary-800 shadow-xs'
               : 'text-slate-600'
           }`}
         >
@@ -259,7 +259,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
               onClick={() => setInvoiceMode('COMPACT')}
               className={`min-h-[38px] rounded-lg px-3 text-xs font-bold ${
                 invoiceMode === 'COMPACT'
-                  ? 'bg-sky-700 text-white'
+                  ? 'bg-brand-secondary-700 text-white'
                   : 'bg-slate-100 text-slate-700'
               }`}
             >
@@ -270,7 +270,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
               onClick={() => setInvoiceMode('DETAILED')}
               className={`min-h-[38px] rounded-lg px-3 text-xs font-bold ${
                 invoiceMode === 'DETAILED'
-                  ? 'bg-sky-700 text-white'
+                  ? 'bg-brand-secondary-700 text-white'
                   : 'bg-slate-100 text-slate-700'
               }`}
             >
@@ -284,7 +284,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
             onClick={() => setShowReadings((v) => !v)}
             className={`min-h-[36px] rounded-lg border px-3 text-xs font-bold transition ${
               showReadings
-                ? 'border-sky-700 bg-sky-50 text-sky-900'
+                ? 'border-brand-secondary-700 bg-brand-secondary-50 text-brand-secondary-900'
                 : 'border-slate-200 bg-slate-50 text-slate-700'
             }`}
           >
@@ -298,7 +298,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
             onClick={() => setShowExternalElec((v) => !v)}
             className={`min-h-[36px] rounded-lg border px-3 text-xs font-bold transition ${
               showExternalElec
-                ? 'border-teal-700 bg-teal-50 text-teal-900'
+                ? 'border-brand-700 bg-brand-50 text-brand-900'
                 : 'border-slate-200 bg-slate-50 text-slate-700'
             }`}
           >
@@ -395,7 +395,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
                           : ''}
                       </p>
                     ) : (
-                      <p className="text-[11px] font-semibold tabular-nums text-sky-700">
+                      <p className="text-[11px] font-semibold tabular-nums text-brand-secondary-700">
                         {formatWaterCups(row.cupsThousandths)} كوب
                         {showExternalElec && row.electricityAmountAgorot > 0
                           ? ` • كهرباء: ${formatKwh(row.electricityKwhTenths)} ك.و (${formatCurrency(
@@ -406,7 +406,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
                     )}
                   </div>
                   <div className="text-left tabular-nums">
-                    <p className="text-sm font-bold text-sky-800">
+                    <p className="text-sm font-bold text-brand-secondary-800">
                       {formatCurrency(row.finalNetAmountAgorot)} {settings.currency_symbol}
                     </p>
                     {isDetailed && (
@@ -471,7 +471,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
                             await navigator.clipboard.writeText(text);
                           }
                         }}
-                        className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-sky-700 px-3 text-xs font-bold text-white"
+                        className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-brand-secondary-700 px-3 text-xs font-bold text-white"
                       >
                         <Share2 className="h-4 w-4" />
                         <span>مشاركة</span>
@@ -510,7 +510,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
                 setEditPayNotes('');
                 setPayEditErr('');
               }}
-              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-sky-700 px-3 text-xs font-bold text-white hover:bg-sky-800"
+              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-brand-secondary-700 px-3 text-xs font-bold text-white hover:bg-brand-secondary-800"
             >
               <span>+ تسجيل دفعة</span>
             </button>
@@ -736,7 +736,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
           )}
           <button
             type="submit"
-            className="min-h-[44px] w-full rounded-xl bg-sky-700 px-4 text-sm font-bold text-white hover:bg-sky-800"
+            className="min-h-[44px] w-full rounded-xl bg-brand-secondary-700 px-4 text-sm font-bold text-white hover:bg-brand-secondary-800"
           >
             حفظ تعديل الدفعة
           </button>

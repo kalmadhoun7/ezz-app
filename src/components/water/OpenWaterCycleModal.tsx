@@ -114,7 +114,7 @@ export const OpenWaterCycleModal: React.FC<OpenWaterCycleModalProps> = ({
         <button
           type="submit"
           disabled={saving}
-          className="min-h-[48px] w-full rounded-xl bg-sky-700 px-4 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50"
+          className="min-h-[48px] w-full rounded-xl bg-brand-secondary-700 px-4 text-sm font-bold text-white hover:bg-brand-secondary-800 disabled:opacity-50"
         >
           {saving ? 'جارٍ الفتح...' : 'فتح دورة المياه'}
         </button>

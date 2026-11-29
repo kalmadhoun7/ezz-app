@@ -93,7 +93,7 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
           <div className="flex items-center justify-between">
             <div>
-              <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-sky-800">
+              <span className="rounded-full bg-brand-secondary-100 px-2.5 py-0.5 text-[11px] font-bold text-brand-secondary-800">
                 دورة المياه النشطة
               </span>
               <div className="mt-1 flex items-center gap-1.5">
@@ -123,14 +123,14 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
                 بدأت في {formatDateAr(openCycle.start_date)}
               </p>
               {linkedElecCycle && (
-                <p className="text-[11px] font-semibold text-sky-700">
+                <p className="text-[11px] font-semibold text-brand-secondary-700">
                   مرتبطة مع: {linkedElecCycle.title}
                 </p>
               )}
             </div>
             <div className="text-left">
               <p className="text-xs text-slate-500">إجمالي الأكواب</p>
-              <p className="text-base font-bold tabular-nums text-sky-700">
+              <p className="text-base font-bold tabular-nums text-brand-secondary-700">
                 {formatWaterCups(totalCups)} كوب
               </p>
             </div>
@@ -153,7 +153,7 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
           <button
             type="button"
             onClick={onOpenCycleClick}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-sky-700 px-5 text-sm font-bold text-white hover:bg-sky-800"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-brand-secondary-700 px-5 text-sm font-bold text-white hover:bg-brand-secondary-800"
           >
             <Plus className="h-4 w-4" />
             <span>فتح دورة مياه جديدة</span>
@@ -189,7 +189,7 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
                   setEditingClosedCycle(ec);
                   setPastModalOpen(true);
                 }}
-                className="min-h-[36px] rounded-lg bg-sky-700 px-3 font-bold text-white hover:bg-sky-800"
+                className="min-h-[36px] rounded-lg bg-brand-secondary-700 px-3 font-bold text-white hover:bg-brand-secondary-800"
               >
                 إقفال / تعديل
               </button>
@@ -206,7 +206,7 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
           <button
             type="button"
             onClick={() => setPastModalOpen(true)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 text-xs font-bold text-sky-800 hover:bg-sky-100"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-brand-secondary-200 bg-brand-secondary-50 px-3 text-xs font-bold text-brand-secondary-800 hover:bg-brand-secondary-100"
           >
             <History className="h-3.5 w-3.5" />
             <span>إضافة دورة مياه سابقة (مغلقة)</span>
@@ -250,7 +250,7 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
                     )}
                   </div>
                   <div className="text-left tabular-nums">
-                    <p className="text-xs font-bold text-sky-700">
+                    <p className="text-xs font-bold text-brand-secondary-700">
                       {formatWaterCups(c.total_cups_thousandths)} كوب
                     </p>
                     <p className="text-[11px] text-slate-500">
@@ -299,7 +299,7 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
                       setEditingClosedCycle(c);
                       setPastModalOpen(true);
                     }}
-                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 text-xs font-bold text-sky-900 hover:bg-sky-100"
+                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-brand-secondary-200 bg-brand-secondary-50 px-3 text-xs font-bold text-brand-secondary-900 hover:bg-brand-secondary-100"
                   >
                     <Pencil className="h-4 w-4" />
                     <span>تعديل الدورة</span>
@@ -385,7 +385,7 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
           </div>
           <button
             type="submit"
-            className="min-h-[44px] w-full rounded-xl bg-sky-700 px-4 text-sm font-bold text-white"
+            className="min-h-[44px] w-full rounded-xl bg-brand-secondary-700 px-4 text-sm font-bold text-white"
           >
             حفظ التعديلات
           </button>

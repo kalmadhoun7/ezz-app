@@ -157,7 +157,7 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
         <button
           type="button"
           onClick={onGoToCycles}
-          className="min-h-[44px] rounded-xl bg-teal-700 px-5 text-sm font-bold text-white hover:bg-teal-800"
+          className="min-h-[44px] rounded-xl bg-brand-700 px-5 text-sm font-bold text-white hover:bg-brand-800"
         >
           الانتقال لفتح دورة جديدة
         </button>
@@ -178,7 +178,7 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
         <button
           type="button"
           onClick={onGoToSettings}
-          className="min-h-[44px] rounded-xl bg-teal-700 px-5 text-sm font-bold text-white hover:bg-teal-800"
+          className="min-h-[44px] rounded-xl bg-brand-700 px-5 text-sm font-bold text-white hover:bg-brand-800"
         >
           إضافة مستخدمين
         </button>
@@ -316,7 +316,7 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
           onClick={() => setMeterMode('MAIN')}
           className={`min-h-[44px] rounded-xl text-sm font-bold transition ${
             meterMode === 'MAIN'
-              ? 'bg-white text-teal-800 shadow-xs'
+              ? 'bg-white text-brand-800 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -328,7 +328,7 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
           onClick={() => setMeterMode('SUB')}
           className={`min-h-[44px] rounded-xl text-sm font-bold transition disabled:opacity-45 ${
             meterMode === 'SUB'
-              ? 'bg-white text-teal-800 shadow-xs'
+              ? 'bg-white text-brand-800 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -356,7 +356,7 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-[11px] font-medium text-teal-700">
+            <p className="mt-1 text-[11px] font-medium text-brand-700">
               سيتم تزامن الاستهلاك تلقائياً مع العداد الرئيسي دون احتسابه مرتين.
             </p>
           </div>
@@ -418,14 +418,14 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
               <button
                 type="button"
                 onClick={() => adjustFieldByTenth(currStr, setCurrStr, 1)}
-                className="min-h-[44px] rounded-xl border border-teal-200 bg-teal-50 text-sm font-bold text-teal-800 hover:bg-teal-100 active:scale-[0.98]"
+                className="min-h-[44px] rounded-xl border border-brand-200 bg-brand-50 text-sm font-bold text-brand-800 hover:bg-brand-100 active:scale-[0.98]"
               >
                 +0.1
               </button>
               <button
                 type="button"
                 onClick={() => adjustFieldByTenth(currStr, setCurrStr, -1)}
-                className="min-h-[44px] rounded-xl border border-teal-200 bg-teal-50 text-sm font-bold text-teal-800 hover:bg-teal-100 active:scale-[0.98]"
+                className="min-h-[44px] rounded-xl border border-brand-200 bg-brand-50 text-sm font-bold text-brand-800 hover:bg-brand-100 active:scale-[0.98]"
               >
                 -0.1
               </button>
@@ -434,19 +434,19 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
         </div>
 
         {/* Live Preview Card */}
-        <div className="flex items-center justify-between rounded-xl border border-teal-100 bg-teal-50/70 px-4 py-3">
-          <div className="flex items-center gap-2 text-teal-900">
-            <Gauge className="h-5 w-5 text-teal-700" />
+        <div className="flex items-center justify-between rounded-xl border border-brand-100 bg-brand-50/70 px-4 py-3">
+          <div className="flex items-center gap-2 text-brand-900">
+            <Gauge className="h-5 w-5 text-brand-700" />
             <div>
-              <p className="text-[11px] font-semibold text-teal-700">كمية السحب</p>
+              <p className="text-[11px] font-semibold text-brand-700">كمية السحب</p>
               <p className="text-lg font-bold tabular-nums">
                 {preview ? `${formatKwh(preview.delta)} ك.و` : '—'}
               </p>
             </div>
           </div>
           <div className="text-left">
-            <p className="text-[11px] font-semibold text-teal-700">التكلفة التقديرية</p>
-            <p className="text-lg font-bold tabular-nums text-teal-900">
+            <p className="text-[11px] font-semibold text-brand-700">التكلفة التقديرية</p>
+            <p className="text-lg font-bold tabular-nums text-brand-900">
               {preview
                 ? `${formatCurrency(preview.costAgorot)} ${settings.currency_symbol}`
                 : '—'}
@@ -517,7 +517,7 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
         <button
           type="submit"
           disabled={saving}
-          className="min-h-[48px] w-full rounded-xl bg-teal-700 px-4 text-base font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-50"
+          className="min-h-[48px] w-full rounded-xl bg-brand-700 px-4 text-base font-bold text-white shadow-sm transition hover:bg-brand-800 disabled:opacity-50"
         >
           {saving ? 'جارٍ الحفظ...' : 'حفظ القراءة'}
         </button>

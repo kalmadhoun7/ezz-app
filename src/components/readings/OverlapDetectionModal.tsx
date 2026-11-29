@@ -76,7 +76,7 @@ export const OverlapDetectionModal: React.FC<OverlapDetectionModalProps> = ({
             <button
               type="button"
               onClick={onInsertAndShift}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-teal-800"
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-brand-800"
             >
               <ArrowRightLeft className="h-4 w-4 shrink-0" />
               <span>

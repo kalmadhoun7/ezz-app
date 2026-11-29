@@ -117,21 +117,21 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     <div className="space-y-4 pb-20">
       {/* Open Cycle Card */}
       {openCycle ? (
-        <div className="rounded-2xl border border-teal-200 bg-gradient-to-br from-teal-700 to-teal-800 p-4 text-white shadow-sm">
+        <div className="rounded-2xl border border-brand-200 bg-gradient-to-br from-brand-700 to-brand-800 p-4 text-white shadow-sm">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-teal-100">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-brand-100">
                 <Zap className="h-3 w-3" />
                 دورة مفتوحة
               </span>
               <h2 className="mt-1.5 text-lg font-bold">{openCycle.title}</h2>
-              <p className="mt-0.5 flex items-center gap-1 text-xs text-teal-100">
+              <p className="mt-0.5 flex items-center gap-1 text-xs text-brand-100">
                 <Calendar className="h-3.5 w-3.5" />
                 <span>بدأت في {formatDateAr(openCycle.start_date)}</span>
               </p>
             </div>
             <div className="rounded-xl bg-white/15 px-3 py-1.5 text-left">
-              <p className="text-[10px] text-teal-100">سعر الكيلو</p>
+              <p className="text-[10px] text-brand-100">سعر الكيلو</p>
               <p className="text-sm font-bold tabular-nums">
                 {formatCurrency(openCycle.kwh_price_agorot)} {settings.currency_symbol}
               </p>
@@ -140,20 +140,20 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
           <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-black/15 p-3 text-center">
             <div>
-              <p className="text-[11px] text-teal-100">الافتتاحية</p>
+              <p className="text-[11px] text-brand-100">الافتتاحية</p>
               <p className="mt-0.5 text-sm font-bold tabular-nums">
                 {formatKwh(openCycle.opening_reading_tenths)}
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-teal-100">آخر قراءة</p>
+              <p className="text-[11px] text-brand-100">آخر قراءة</p>
               <p className="mt-0.5 text-sm font-bold tabular-nums">
                 {formatKwh(lastReadingCurr)}
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-teal-100">إجمالي السحب</p>
-              <p className="mt-0.5 text-sm font-bold tabular-nums text-teal-200">
+              <p className="text-[11px] text-brand-100">إجمالي السحب</p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums text-brand-200">
                 {formatKwh(totalConsumptionTenths)} ك.و
               </p>
             </div>
@@ -187,7 +187,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <button
               type="button"
               onClick={onOpenCycleClick}
-              className="min-h-[44px] rounded-xl bg-teal-700 px-5 text-sm font-bold text-white hover:bg-teal-800"
+              className="min-h-[44px] rounded-xl bg-brand-700 px-5 text-sm font-bold text-white hover:bg-brand-800"
             >
               + فتح دورة جديدة
             </button>
@@ -221,7 +221,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   key={g.userId}
                   type="button"
                   onClick={() => setSelectedUserId(g.userId)}
-                  className="flex min-h-[58px] w-full items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 text-right shadow-2xs transition hover:border-teal-300 hover:bg-teal-50/30"
+                  className="flex min-h-[58px] w-full items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 text-right shadow-2xs transition hover:border-brand-300 hover:bg-brand-50/30"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
@@ -240,7 +240,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
                   <div className="flex items-center gap-2">
                     <div className="text-left tabular-nums">
-                      <p className="text-sm font-bold text-teal-700">
+                      <p className="text-sm font-bold text-brand-700">
                         {formatKwh(g.totalKwhTenths)} ك.و
                       </p>
                       <p className="text-[11px] font-semibold text-slate-500">
@@ -257,7 +257,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAllUsers((v) => !v)}
-                className="min-h-[44px] w-full rounded-2xl border border-slate-300 bg-white px-4 text-xs font-bold text-teal-800 transition hover:bg-slate-50"
+                className="min-h-[44px] w-full rounded-2xl border border-slate-300 bg-white px-4 text-xs font-bold text-brand-800 transition hover:bg-slate-50"
               >
                 {showAllUsers
                   ? 'عرض أحدث 5 مستخدمين فقط'
@@ -273,7 +273,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         <button
           type="button"
           onClick={() => onAddReadingClick()}
-          className="fixed bottom-20 left-4 z-20 flex min-h-[52px] items-center gap-2 rounded-2xl bg-teal-700 px-5 text-sm font-bold text-white shadow-lg transition hover:bg-teal-800 active:scale-[0.98] sm:left-[calc(50%-20rem+1rem)]"
+          className="fixed bottom-20 left-4 z-20 flex min-h-[52px] items-center gap-2 rounded-2xl bg-accent-500 px-5 text-sm font-bold text-brand-950 shadow-lg transition hover:bg-accent-400 active:scale-[0.98] sm:left-[calc(50%-20rem+1rem)]"
         >
           <Plus className="h-5 w-5" />
           <span>تسجيل قراءة جديدة</span>
