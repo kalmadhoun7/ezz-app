@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Droplets } from 'lucide-react';
 import { NumericInput } from '../common/NumericInput';
+import { UserSearchSelect } from '../common/UserSearchSelect';
 import {
   getLastWaterReadingForResident,
   saveWaterReading,
@@ -22,9 +23,7 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
   onGoToCycles,
   onGoToSettings,
 }) => {
-  const [selectedResidentId, setSelectedResidentId] = useState<number>(
-    residents[0]?.id ?? 0
-  );
+  const [selectedResidentId, setSelectedResidentId] = useState<number>(0);
   const [prevStr, setPrevStr] = useState('');
   const [currStr, setCurrStr] = useState('');
   const [recordedAt, setRecordedAt] = useState(() => toDateTimeLocalValue());
@@ -34,8 +33,8 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (residents.length > 0 && !residents.some((r) => r.id === selectedResidentId)) {
-      setSelectedResidentId(residents[0].id!);
+    if (selectedResidentId && !residents.some((r) => r.id === selectedResidentId)) {
+      setSelectedResidentId(0);
     }
   }, [residents, selectedResidentId]);
 
@@ -146,17 +145,14 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
         <label className="mb-1.5 block text-sm font-semibold text-slate-700">
           الساكن / عداد المياه
         </label>
-        <select
+        <UserSearchSelect
+          items={residents
+            .filter((r) => r.id !== undefined)
+            .map((r) => ({ id: r.id!, name: r.name }))}
           value={selectedResidentId}
-          onChange={(e) => setSelectedResidentId(Number(e.target.value))}
-          className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold text-slate-900"
-        >
-          {residents.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name} ({r.meter_name})
-            </option>
-          ))}
-        </select>
+          onChange={setSelectedResidentId}
+          placeholder="ابحث واختر الساكن..."
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

@@ -10,6 +10,7 @@ import { formatCurrency, formatDateSlash, formatKwh, formatWaterCups } from '../
 import type {
   Settings,
   WaterCycle,
+  WaterCycleResidentAdjustment,
   WaterDiscountMode,
   WaterPayment,
   WaterReading,
@@ -833,6 +834,215 @@ export async function createClosedPastWaterCycle(input: {
   );
 }
 
+export async function getWaterCycleEditData(waterCycleId: number): Promise<{
+  cycle: WaterCycle | undefined;
+  readings: WaterReading[];
+  adjustments: WaterCycleResidentAdjustment[];
+}> {
+  const [cycle, readings, adjustments] = await Promise.all([
+    db.water_cycles.get(waterCycleId),
+    db.water_readings.where('water_cycle_id').equals(waterCycleId).toArray(),
+    db.water_cycle_adjustments.where('water_cycle_id').equals(waterCycleId).toArray(),
+  ]);
+  return { cycle, readings, adjustments };
+}
+
+export async function updateClosedWaterCycle(input: {
+  waterCycleId: number;
+  linkedElectricityCycleId: number;
+  sourceElectricityUserId: number;
+  discountMode: WaterDiscountMode;
+  title?: string;
+  endDate?: string;
+  readings: Array<{
+    residentId: number;
+    previousReadingThousandths: number;
+    currentReadingThousandths: number;
+  }>;
+  residentDiscountsAgorot: Record<number, number>;
+}): Promise<void> {
+  return db.transaction(
+    'rw',
+    [
+      db.water_cycles,
+      db.water_readings,
+      db.water_residents,
+      db.water_cycle_adjustments,
+      db.cycles,
+      db.readings,
+      db.cycle_user_adjustments,
+    ],
+    async () => {
+      const existingCycle = await db.water_cycles.get(input.waterCycleId);
+      if (!existingCycle) {
+        throw new Error('دورة المياه غير موجودة');
+      }
+
+      const eCycle = await db.cycles.get(input.linkedElectricityCycleId);
+      if (!eCycle || eCycle.status !== 'CLOSED') {
+        throw new Error('يجب اختيار دورة كهرباء مغلقة');
+      }
+
+      const conflict = await db.water_cycles
+        .filter(
+          (wc) =>
+            wc.id !== input.waterCycleId &&
+            wc.linked_electricity_cycle_id === input.linkedElectricityCycleId
+        )
+        .first();
+      if (conflict) {
+        throw new Error('دورة الكهرباء المختارة مرتبطة بالفعل بدورة مياه أخرى');
+      }
+
+      const endDate =
+        input.endDate ||
+        existingCycle.end_date ||
+        eCycle.end_date ||
+        eCycle.closed_at ||
+        new Date().toISOString();
+      const title = input.title?.trim() || deriveWaterCycleTitle(eCycle.title);
+
+      const buildingBreakdown = await getElectricityUserCycleBreakdown(
+        input.linkedElectricityCycleId,
+        input.sourceElectricityUserId
+      );
+
+      const residents = await db.water_residents.toArray();
+      const syntheticReadings = new Map<number, WaterReading>();
+      let totalCupsThousandths = 0;
+
+      for (const item of input.readings) {
+        if (item.currentReadingThousandths < item.previousReadingThousandths) {
+          throw new Error('القراءة الحالية لا يمكن أن تكون أقل من القراءة السابقة');
+        }
+        const consumption =
+          item.currentReadingThousandths - item.previousReadingThousandths;
+        totalCupsThousandths += consumption;
+        if (consumption > 0 || item.currentReadingThousandths > 0) {
+          syntheticReadings.set(item.residentId, {
+            water_cycle_id: input.waterCycleId,
+            resident_id: item.residentId,
+            prev_reading_thousandths: item.previousReadingThousandths,
+            curr_reading_thousandths: item.currentReadingThousandths,
+            consumption_thousandths: consumption,
+            recorded_at: endDate,
+            notes: '',
+          });
+        }
+      }
+
+      if (totalCupsThousandths <= 0) {
+        throw new Error('يجب إدخال استهلاك أكبر من صفر لساكن واحد على الأقل');
+      }
+
+      const pricing = computeWaterCyclePricing({
+        residents,
+        readingByResident: syntheticReadings,
+        buildingGrossAgorot: buildingBreakdown.grossAmountAgorot,
+        buildingNetAgorot: buildingBreakdown.netAmountAgorot,
+        discountMode: input.discountMode,
+      });
+
+      const buildingAmountUsed =
+        input.discountMode === 'NET_BUILDING_BILL'
+          ? buildingBreakdown.netAmountAgorot
+          : buildingBreakdown.grossAmountAgorot;
+
+      await db.water_readings
+        .where('water_cycle_id')
+        .equals(input.waterCycleId)
+        .delete();
+      for (const r of syntheticReadings.values()) {
+        await db.water_readings.add(r);
+      }
+
+      await db.water_cycle_adjustments
+        .where('water_cycle_id')
+        .equals(input.waterCycleId)
+        .delete();
+
+      let totalWaterBeforeDiscount = 0;
+      let totalManualDiscount = 0;
+      let totalResidentsElecAgorot = 0;
+      let totalCollectedFinalAgorot = 0;
+
+      for (const res of residents) {
+        if (!res.id) continue;
+        const cups = syntheticReadings.get(res.id)?.consumption_thousandths ?? 0;
+
+        let elecKwh = 0;
+        let elecAmount = 0;
+        if (res.linked_electricity_user_id) {
+          const eb = await getElectricityUserCycleBreakdown(
+            input.linkedElectricityCycleId,
+            res.linked_electricity_user_id
+          );
+          elecKwh = eb.kwhTenths;
+          elecAmount = eb.netAmountAgorot;
+        }
+
+        const cupPriceForRes = res.exempt_from_building_discount
+          ? pricing.grossPricePerCupAgorot
+          : pricing.standardPricePerCupAgorot;
+        const waterAmount = computeWaterAmountAgorot(cups, cupPriceForRes);
+        const manualDiscount = input.residentDiscountsAgorot[res.id] ?? 0;
+
+        if (cups === 0 && elecAmount === 0 && manualDiscount === 0) continue;
+
+        totalWaterBeforeDiscount += waterAmount;
+        totalManualDiscount += manualDiscount;
+        totalResidentsElecAgorot += elecAmount;
+
+        const finalNet = roundShekelByThreshold(
+          Math.max(0, waterAmount + elecAmount - manualDiscount)
+        );
+        totalCollectedFinalAgorot += finalNet;
+
+        await db.water_cycle_adjustments.add({
+          water_cycle_id: input.waterCycleId,
+          resident_id: res.id,
+          water_amount_agorot: waterAmount,
+          electricity_kwh_tenths: elecKwh,
+          electricity_amount_agorot: elecAmount,
+          discount_agorot: manualDiscount,
+          final_net_amount_agorot: finalNet,
+        });
+      }
+
+      const waterCupsNetTotal = Math.max(0, totalWaterBeforeDiscount - totalManualDiscount);
+      const buildingNetBill = buildingBreakdown.netAmountAgorot;
+      const totalRequiredBill = buildingNetBill + totalResidentsElecAgorot;
+      const waterDeficit = Math.max(0, totalRequiredBill - totalCollectedFinalAgorot);
+
+      await db.water_cycles.update(input.waterCycleId, {
+        status: 'CLOSED',
+        title,
+        end_date: endDate,
+        linked_electricity_cycle_id: input.linkedElectricityCycleId,
+        source_electricity_user_id: input.sourceElectricityUserId,
+        discount_mode: input.discountMode,
+        total_cups_thousandths: totalCupsThousandths,
+        building_kwh_tenths: buildingBreakdown.kwhTenths,
+        building_electricity_amount_agorot: buildingAmountUsed,
+        price_per_cup_agorot: pricing.standardPricePerCupAgorot,
+        exempt_price_per_cup_agorot: pricing.grossPricePerCupAgorot,
+        building_net_bill_agorot: buildingNetBill,
+        water_cups_net_total_agorot: waterCupsNetTotal,
+        total_required_bill_agorot: totalRequiredBill,
+        total_collected_final_agorot: totalCollectedFinalAgorot,
+        water_deficit_agorot: waterDeficit,
+        closing_draft: {
+          linkedElectricityCycleId: input.linkedElectricityCycleId,
+          sourceElectricityUserId: input.sourceElectricityUserId,
+          discountMode: input.discountMode,
+          endDate,
+          residentDiscountsAgorot: { ...input.residentDiscountsAgorot },
+        },
+      });
+    }
+  );
+}
+
 export async function reopenWaterCycle(waterCycleId: number): Promise<void> {
   await db.transaction(
     'rw',
@@ -992,6 +1202,24 @@ export async function addWaterPayment(input: {
 export async function getWaterPayments(residentId: number): Promise<WaterPayment[]> {
   const list = await db.water_payments.where('resident_id').equals(residentId).toArray();
   return list.sort((a, b) => b.payment_date.localeCompare(a.payment_date));
+}
+
+export async function updateWaterPayment(
+  paymentId: number,
+  updates: { amount_agorot: number; payment_date: string; notes: string }
+): Promise<void> {
+  if (updates.amount_agorot <= 0) {
+    throw new Error('مبلغ الدفعة يجب أن يكون أكبر من صفر');
+  }
+  await db.water_payments.update(paymentId, {
+    amount_agorot: updates.amount_agorot,
+    payment_date: updates.payment_date,
+    notes: updates.notes.trim(),
+  });
+}
+
+export async function deleteWaterPayment(paymentId: number): Promise<void> {
+  await db.water_payments.delete(paymentId);
 }
 
 export interface WaterCycleReportRow {

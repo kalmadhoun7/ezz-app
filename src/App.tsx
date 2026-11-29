@@ -72,6 +72,9 @@ export function App() {
     .filter((c) => c.status === 'CLOSED')
     .sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
 
+  const extraOpenCycles = meterCycles.filter(
+    (c) => c.status === 'OPEN' && c.id !== openCycle?.id
+  );
   const openCycleMainReadings =
     useLiveQuery<Reading[]>(
       () =>
@@ -123,6 +126,9 @@ export function App() {
       []
     ) ?? [];
   const openWaterCycle = waterCycles.find((c) => c.status === 'OPEN');
+  const extraOpenWaterCycles = waterCycles.filter(
+    (c) => c.status === 'OPEN' && c.id !== openWaterCycle?.id
+  );
   const closedWaterCycles = waterCycles.filter((c) => c.status === 'CLOSED');
   const openWaterReadings =
     useLiveQuery<WaterReading[]>(
@@ -195,6 +201,7 @@ export function App() {
               <CyclesTab
                 activeMainMeter={activeMainMeter}
                 openCycle={openCycle}
+                extraOpenCycles={extraOpenCycles}
                 closedCycles={closedCycles}
                 readings={openCycleMainReadings}
                 pendingGaps={pendingGaps}
@@ -219,6 +226,7 @@ export function App() {
             {activeTab === 'settings' && (
               <UsersAndSettingsTab
                 users={users}
+                waterResidents={waterResidents}
                 allMeters={allMeters}
                 settings={settings}
               />
@@ -250,6 +258,7 @@ export function App() {
             {activeTab === 'cycles' && (
               <WaterCyclesTab
                 openCycle={openWaterCycle}
+                extraOpenCycles={extraOpenWaterCycles}
                 closedCycles={closedWaterCycles}
                 allWaterCycles={waterCycles}
                 electricityCycles={meterCycles}
@@ -263,7 +272,11 @@ export function App() {
             )}
 
             {activeTab === 'reports' && (
-              <WaterReportsTab cycles={waterCycles} settings={settings} />
+              <WaterReportsTab
+                cycles={waterCycles}
+                residents={waterResidents}
+                settings={settings}
+              />
             )}
 
             {activeTab === 'settings' && (

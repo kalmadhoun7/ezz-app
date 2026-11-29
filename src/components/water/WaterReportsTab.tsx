@@ -5,26 +5,51 @@ import {
   FileSpreadsheet,
   FileText,
   MessageCircle,
+  Pencil,
   Share2,
+  Trash2,
 } from 'lucide-react';
+import { Modal } from '../common/Modal';
+import { NumericInput } from '../common/NumericInput';
 import {
+  addWaterPayment,
   buildWaterInvoiceMessage,
+  deleteWaterPayment,
   getWaterCycleReport,
+  getWaterPayments,
+  getWaterResidentFinancialSummary,
+  updateWaterPayment,
   type WaterCycleReportRow,
+  type WaterResidentFinancialSummary,
 } from '../../db/waterService';
 import { exportHtmlPdfReport, exportXlsxWorkbook } from '../../utils/export';
-import { formatCurrency, formatKwh, formatWaterCups } from '../../utils/format';
-import type { Settings, WaterCycle } from '../../types/models';
+import {
+  formatCurrency,
+  formatDateTimeAr,
+  formatKwh,
+  formatWaterCups,
+  toDateTimeLocalValue,
+} from '../../utils/format';
+import { parseCurrencyToAgorot } from '../../utils/math';
+import type {
+  Settings,
+  WaterCycle,
+  WaterPayment,
+  WaterResident,
+} from '../../types/models';
 
 interface WaterReportsTabProps {
   cycles: WaterCycle[];
+  residents?: WaterResident[];
   settings: Settings;
 }
 
 export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
   cycles,
+  residents = [],
   settings,
 }) => {
+  const [reportTab, setReportTab] = useState<'cycle' | 'statement'>('cycle');
   const [selectedCycleId, setSelectedCycleId] = useState<number>(cycles[0]?.id ?? 0);
   const [invoiceMode, setInvoiceMode] = useState<'COMPACT' | 'DETAILED'>(
     settings.default_invoice_mode
@@ -34,6 +59,38 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
   const [rows, setRows] = useState<WaterCycleReportRow[]>([]);
   const [activeCycle, setActiveCycle] = useState<WaterCycle | undefined>();
   const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  // Statement & payments
+  const [statementResidentId, setStatementResidentId] = useState<number>(
+    residents[0]?.id ?? 0
+  );
+  const [statementSummary, setStatementSummary] =
+    useState<WaterResidentFinancialSummary | null>(null);
+  const [statementPayments, setStatementPayments] = useState<WaterPayment[]>([]);
+  const [statementRefresh, setStatementRefresh] = useState(0);
+  const [editingPayment, setEditingPayment] = useState<WaterPayment | null>(null);
+  const [editPayAmtStr, setEditPayAmtStr] = useState('');
+  const [editPayDateStr, setEditPayDateStr] = useState('');
+  const [editPayNotes, setEditPayNotes] = useState('');
+  const [payEditErr, setPayEditErr] = useState('');
+  const [addPayOpen, setAddPayOpen] = useState(false);
+
+  useEffect(() => {
+    if (residents.length > 0 && !residents.some((r) => r.id === statementResidentId)) {
+      setStatementResidentId(residents[0].id!);
+    }
+  }, [residents, statementResidentId]);
+
+  useEffect(() => {
+    if (reportTab !== 'statement' || !statementResidentId) return;
+    Promise.all([
+      getWaterResidentFinancialSummary(statementResidentId),
+      getWaterPayments(statementResidentId),
+    ]).then(([sum, pays]) => {
+      setStatementSummary(sum);
+      setStatementPayments(pays);
+    });
+  }, [reportTab, statementResidentId, statementRefresh]);
 
   useEffect(() => {
     if (cycles.length > 0 && !cycles.some((c) => c.id === selectedCycleId)) {
@@ -175,7 +232,32 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Mode toggle */}
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-200/75 p-1.5">
+        <button
+          type="button"
+          onClick={() => setReportTab('cycle')}
+          className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
+            reportTab === 'cycle' ? 'bg-white text-sky-800 shadow-xs' : 'text-slate-600'
+          }`}
+        >
+          تقرير الدورة
+        </button>
+        <button
+          type="button"
+          onClick={() => setReportTab('statement')}
+          className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
+            reportTab === 'statement'
+              ? 'bg-white text-sky-800 shadow-xs'
+              : 'text-slate-600'
+          }`}
+        >
+          كشف حساب والدفعات
+        </button>
+      </div>
+
+      {reportTab === 'cycle' && (
+        <>
+          {/* Mode toggle */}
       <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-slate-700">نمط الفاتورة:</span>
@@ -391,6 +473,264 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
           })}
         </div>
       )}
+        </>
+      )}
+
+      {reportTab === 'statement' && (
+        <div className="space-y-3">
+          <div className="flex gap-2 rounded-2xl border border-slate-200 bg-white p-3.5">
+            <select
+              value={statementResidentId}
+              onChange={(e) => setStatementResidentId(Number(e.target.value))}
+              className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold"
+            >
+              {residents.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                setAddPayOpen(true);
+                setEditPayAmtStr('');
+                setEditPayDateStr(toDateTimeLocalValue());
+                setEditPayNotes('');
+                setPayEditErr('');
+              }}
+              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-sky-700 px-3 text-xs font-bold text-white hover:bg-sky-800"
+            >
+              <span>+ تسجيل دفعة</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const resName =
+                  residents.find((r) => r.id === statementResidentId)?.name ?? 'ساكن';
+                exportHtmlPdfReport({
+                  topTitle: 'تقرير مالي - عمارة الحرمين',
+                  title: `كشف حساب المياه — ${resName}`,
+                  meta: statementSummary
+                    ? [
+                        {
+                          label: 'إجمالي المستحق',
+                          value: `${formatCurrency(statementSummary.closedDueAgorot)} ${
+                            settings.currency_symbol
+                          }`,
+                        },
+                        {
+                          label: 'إجمالي الدفعات',
+                          value: `${formatCurrency(statementSummary.totalPaidAgorot)} ${
+                            settings.currency_symbol
+                          }`,
+                        },
+                        {
+                          label: 'الرصيد المتبقي',
+                          value: `${formatCurrency(statementSummary.balanceDueAgorot)} ${
+                            settings.currency_symbol
+                          }`,
+                        },
+                      ]
+                    : undefined,
+                  headers: [
+                    'التاريخ',
+                    `المبلغ (${settings.currency_symbol})`,
+                    'ملاحظات',
+                  ],
+                  rows: statementPayments.map((p) => [
+                    formatDateTimeAr(p.payment_date),
+                    formatCurrency(p.amount_agorot),
+                    p.notes || '—',
+                  ]),
+                  totalsRow: [
+                    'إجمالي الدفعات',
+                    formatCurrency(statementSummary?.totalPaidAgorot ?? 0),
+                    '',
+                  ],
+                });
+              }}
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-700 px-3.5 text-xs font-bold text-white hover:bg-rose-800"
+            >
+              <FileText className="h-4 w-4" />
+              <span>PDF</span>
+            </button>
+          </div>
+
+          {statementSummary && (
+            <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 text-center tabular-nums">
+              <div>
+                <p className="text-[11px] text-slate-500">إجمالي المستحق</p>
+                <p className="text-sm font-bold text-slate-900">
+                  {formatCurrency(statementSummary.closedDueAgorot)}{' '}
+                  {settings.currency_symbol}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-500">إجمالي الدفعات</p>
+                <p className="text-sm font-bold text-emerald-700">
+                  {formatCurrency(statementSummary.totalPaidAgorot)}{' '}
+                  {settings.currency_symbol}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-500">الرصيد المتبقي</p>
+                <p
+                  className={`text-sm font-bold ${
+                    statementSummary.balanceDueAgorot > 0
+                      ? 'text-rose-600'
+                      : 'text-emerald-700'
+                  }`}
+                >
+                  {formatCurrency(statementSummary.balanceDueAgorot)}{' '}
+                  {settings.currency_symbol}
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <h4 className="text-xs font-bold text-slate-700">
+              سجل الدفعات الموحدة ({statementPayments.length})
+            </h4>
+            {statementPayments.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500">
+                لا توجد دفعات مسجلة لهذا الساكن.
+              </div>
+            ) : (
+              statementPayments.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5"
+                >
+                  <div>
+                    <p className="text-sm font-bold tabular-nums text-emerald-700">
+                      {formatCurrency(p.amount_agorot)} {settings.currency_symbol}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      {formatDateTimeAr(p.payment_date)}
+                      {p.notes ? ` • ${p.notes}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label="تعديل الدفعة"
+                      onClick={() => {
+                        setEditingPayment(p);
+                        setEditPayAmtStr(formatCurrency(p.amount_agorot));
+                        setEditPayDateStr(toDateTimeLocalValue(p.payment_date));
+                        setEditPayNotes(p.notes ?? '');
+                        setPayEditErr('');
+                      }}
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="حذف الدفعة"
+                      onClick={async () => {
+                        if (!p.id) return;
+                        if (!window.confirm('هل تريد حذف هذه الدفعة؟')) return;
+                        await deleteWaterPayment(p.id);
+                        setStatementRefresh((t) => t + 1);
+                      }}
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      <Modal
+        open={addPayOpen || !!editingPayment}
+        onClose={() => {
+          setAddPayOpen(false);
+          setEditingPayment(null);
+        }}
+        title={editingPayment ? 'تعديل الدفعة' : 'تسجيل دفعة موحدة جديدة'}
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setPayEditErr('');
+            const ag = parseCurrencyToAgorot(editPayAmtStr);
+            if (!ag || ag <= 0) {
+              setPayEditErr('يرجى إدخال مبلغ صحيح أكبر من صفر');
+              return;
+            }
+            try {
+              if (editingPayment?.id) {
+                await updateWaterPayment(editingPayment.id, {
+                  amount_agorot: ag,
+                  payment_date: new Date(editPayDateStr).toISOString(),
+                  notes: editPayNotes,
+                });
+                setEditingPayment(null);
+              } else if (statementResidentId) {
+                await addWaterPayment({
+                  resident_id: statementResidentId,
+                  water_cycle_id: null,
+                  amount_agorot: ag,
+                  payment_date: new Date(editPayDateStr).toISOString(),
+                  notes: editPayNotes,
+                });
+                setAddPayOpen(false);
+              }
+              setStatementRefresh((t) => t + 1);
+            } catch (err) {
+              setPayEditErr(err instanceof Error ? err.message : 'تعذر حفظ الدفعة');
+            }
+          }}
+          className="space-y-3"
+        >
+          <NumericInput
+            label={`المبلغ (${settings.currency_symbol})`}
+            maxDecimals={2}
+            value={editPayAmtStr}
+            onChange={setEditPayAmtStr}
+          />
+          <div>
+            <label className="mb-1 block text-xs font-bold text-slate-700">
+              تاريخ الدفعة:
+            </label>
+            <input
+              type="datetime-local"
+              value={editPayDateStr}
+              onChange={(e) => setEditPayDateStr(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm font-semibold"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-bold text-slate-700">
+              ملاحظات:
+            </label>
+            <input
+              type="text"
+              value={editPayNotes}
+              onChange={(e) => setEditPayNotes(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm"
+            />
+          </div>
+          {payEditErr && (
+            <p className="rounded-xl bg-rose-50 p-2.5 text-xs font-bold text-rose-700">
+              {payEditErr}
+            </p>
+          )}
+          <button
+            type="submit"
+            className="min-h-[44px] w-full rounded-xl bg-sky-700 px-4 text-sm font-bold text-white hover:bg-sky-800"
+          >
+            حفظ تعديل الدفعة
+          </button>
+        </form>
+      </Modal>
     </div>
   );
 };

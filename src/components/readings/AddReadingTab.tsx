@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Gauge, AlertCircle } from 'lucide-react';
 import { NumericInput } from '../common/NumericInput';
+import { UserSearchSelect } from '../common/UserSearchSelect';
 import { GapDetectionModal } from './GapDetectionModal';
 import { OverlapDetectionModal } from './OverlapDetectionModal';
 import { formatCurrency, formatKwh, toDateTimeLocalValue } from '../../utils/format';
@@ -85,13 +86,9 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
       }
       if (sub.default_user_id) {
         setSelectedUserId(sub.default_user_id);
-      } else if (users.length > 0 && !selectedUserId) {
-        setSelectedUserId(users[0].id!);
       }
-    } else if (users.length > 0 && !selectedUserId) {
-      setSelectedUserId(users[0].id!);
     }
-  }, [meterMode, subMeters, selectedSubMeterId, users]);
+  }, [meterMode, subMeters, selectedSubMeterId]);
 
   // Auto-fill previous & current reading for selected meter with last recorded reading
   const targetMeterId =
@@ -369,17 +366,14 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
           <label className="mb-1.5 block text-sm font-semibold text-slate-700">
             المستخدم
           </label>
-          <select
+          <UserSearchSelect
+            items={users
+              .filter((u) => u.id !== undefined)
+              .map((u) => ({ id: u.id!, name: u.name }))}
             value={selectedUserId}
-            onChange={(e) => setSelectedUserId(Number(e.target.value))}
-            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900"
-          >
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedUserId}
+            placeholder="ابحث واختر المستخدم..."
+          />
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

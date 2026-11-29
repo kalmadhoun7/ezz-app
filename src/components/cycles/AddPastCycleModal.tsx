@@ -1,10 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { NumericInput } from '../common/NumericInput';
-import { createHistoricalClosedCycle } from '../../db/cycleService';
+import {
+  createHistoricalClosedCycle,
+  getClosedElectricityCycleEditData,
+  updateHistoricalClosedCycle,
+} from '../../db/cycleService';
+import { getReopenDraft, reopenCycle } from '../../db/closingEngine';
 import { formatCurrency, formatKwh, toDateTimeLocalValue } from '../../utils/format';
 import { parseCurrencyToAgorot, parseKwhToTenths } from '../../utils/math';
-import type { Meter, Settings, User } from '../../types/models';
+import type { Cycle, Meter, Settings, User } from '../../types/models';
 
 interface AddPastCycleModalProps {
   open: boolean;
@@ -12,6 +18,8 @@ interface AddPastCycleModalProps {
   mainMeter: Meter | undefined;
   users: User[];
   settings: Settings;
+  editingCycle?: Cycle | null;
+  canReopenAsActive?: boolean;
 }
 
 export const AddPastCycleModal: React.FC<AddPastCycleModalProps> = ({
@@ -20,6 +28,8 @@ export const AddPastCycleModal: React.FC<AddPastCycleModalProps> = ({
   mainMeter,
   users,
   settings,
+  editingCycle = null,
+  canReopenAsActive = false,
 }) => {
   const [title, setTitle] = useState('');
   const [startDate, setStartDate] = useState(() => toDateTimeLocalValue());
@@ -34,6 +44,82 @@ export const AddPastCycleModal: React.FC<AddPastCycleModalProps> = ({
   const [userDiscStrs, setUserDiscStrs] = useState<Record<number, string>>({});
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setError('');
+    if (editingCycle?.id) {
+      setTitle(editingCycle.title);
+      setStartDate(toDateTimeLocalValue(editingCycle.start_date));
+      setEndDate(
+        toDateTimeLocalValue(editingCycle.end_date ?? editingCycle.closed_at ?? undefined)
+      );
+      setOpenStr(
+        formatKwh(editingCycle.bill_prev_tenths ?? editingCycle.opening_reading_tenths)
+      );
+      setCloseStr(
+        formatKwh(
+          editingCycle.bill_curr_tenths ?? editingCycle.closing_reading_tenths ?? 0
+        )
+      );
+      setPriceStr(formatCurrency(editingCycle.kwh_price_agorot));
+      setBillAmountStr(
+        editingCycle.bill_amount_agorot != null
+          ? formatCurrency(editingCycle.bill_amount_agorot)
+          : ''
+      );
+      Promise.all([
+        getClosedElectricityCycleEditData(editingCycle.id),
+        getReopenDraft(editingCycle.id),
+      ]).then(([{ userEntries }, draft]) => {
+        if (cancelled) return;
+        if (draft) {
+          if (
+            editingCycle.bill_prev_tenths == null &&
+            draft.billPrevTenths > 0
+          ) {
+            setOpenStr(formatKwh(draft.billPrevTenths));
+          }
+          if (
+            editingCycle.bill_curr_tenths == null &&
+            editingCycle.closing_reading_tenths == null &&
+            draft.billCurrTenths > 0
+          ) {
+            setCloseStr(formatKwh(draft.billCurrTenths));
+          }
+          if (
+            editingCycle.bill_amount_agorot == null &&
+            draft.billAmountAgorot > 0
+          ) {
+            setBillAmountStr(formatCurrency(draft.billAmountAgorot));
+          }
+        }
+        const kStrs: Record<number, string> = {};
+        const dStrs: Record<number, string> = {};
+        for (const e of userEntries) {
+          if (e.kwh_tenths > 0) kStrs[e.user_id] = formatKwh(e.kwh_tenths);
+          if (e.discount_kwh_tenths > 0)
+            dStrs[e.user_id] = formatKwh(e.discount_kwh_tenths);
+        }
+        setUserKwhStrs(kStrs);
+        setUserDiscStrs(dStrs);
+      });
+    } else {
+      setTitle('');
+      setStartDate(toDateTimeLocalValue());
+      setEndDate(toDateTimeLocalValue());
+      setOpenStr('');
+      setCloseStr('');
+      setPriceStr(formatCurrency(settings.default_kwh_price_agorot));
+      setBillAmountStr('');
+      setUserKwhStrs({});
+      setUserDiscStrs({});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [open, editingCycle?.id]);
 
   if (!mainMeter) return null;
 
@@ -71,17 +157,31 @@ export const AddPastCycleModal: React.FC<AddPastCycleModalProps> = ({
 
     setSaving(true);
     try {
-      await createHistoricalClosedCycle({
-        meter_id: mainMeter.id!,
-        title: title.trim() || undefined,
-        start_date: new Date(startDate).toISOString(),
-        end_date: new Date(endDate).toISOString(),
-        opening_reading_tenths: opening,
-        closing_reading_tenths: closing,
-        kwh_price_agorot: price,
-        bill_amount_agorot: billAmt,
-        userEntries: entries,
-      });
+      if (editingCycle?.id) {
+        await updateHistoricalClosedCycle({
+          cycleId: editingCycle.id,
+          title: title.trim() || undefined,
+          start_date: new Date(startDate).toISOString(),
+          end_date: new Date(endDate).toISOString(),
+          opening_reading_tenths: opening,
+          closing_reading_tenths: closing,
+          kwh_price_agorot: price,
+          bill_amount_agorot: billAmt,
+          userEntries: entries,
+        });
+      } else {
+        await createHistoricalClosedCycle({
+          meter_id: mainMeter.id!,
+          title: title.trim() || undefined,
+          start_date: new Date(startDate).toISOString(),
+          end_date: new Date(endDate).toISOString(),
+          opening_reading_tenths: opening,
+          closing_reading_tenths: closing,
+          kwh_price_agorot: price,
+          bill_amount_agorot: billAmt,
+          userEntries: entries,
+        });
+      }
       setTitle('');
       setOpenStr('');
       setCloseStr('');
@@ -209,13 +309,49 @@ export const AddPastCycleModal: React.FC<AddPastCycleModalProps> = ({
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="min-h-[48px] w-full rounded-xl bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
-        >
-          {saving ? 'جارٍ الحفظ...' : 'حفظ الدورة السابقة في الأرشيف'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {editingCycle?.id && canReopenAsActive && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={async () => {
+                if (
+                  !window.confirm(
+                    'هل تريد إرجاع هذه الدورة إلى دورة نشطة (مفتوحة)؟'
+                  )
+                )
+                  return;
+                setError('');
+                setSaving(true);
+                try {
+                  await reopenCycle(editingCycle.id!);
+                  onClose();
+                } catch (err) {
+                  setError(
+                    err instanceof Error ? err.message : 'تعذر إعادة فتح الدورة'
+                  );
+                } finally {
+                  setSaving(false);
+                }
+              }}
+              className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-4 text-xs font-bold text-amber-900 hover:bg-amber-100"
+            >
+              <RotateCcw className="h-4 w-4" />
+              <span>إعادة فتح كدورة نشطة</span>
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={saving}
+            className="min-h-[48px] flex-1 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            {saving
+              ? 'جارٍ الحفظ...'
+              : editingCycle
+              ? 'حفظ تعديلات الدورة المغلقة'
+              : 'حفظ الدورة السابقة في الأرشيف'}
+          </button>
+        </div>
       </form>
     </Modal>
   );

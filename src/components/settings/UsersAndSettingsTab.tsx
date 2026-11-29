@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   UserPlus,
   Gauge,
@@ -11,12 +11,14 @@ import {
   RefreshCw,
   Upload,
 } from 'lucide-react';
+import { Modal } from '../common/Modal';
 import { NumericInput } from '../common/NumericInput';
 import { PaymentModal } from './PaymentModal';
 import {
   addUser,
   archiveOrDeleteUser,
   getUserFinancialSummary,
+  importElectricityUsersFromWaterResidents,
   updateUser,
   type UserFinancialSummary,
 } from '../../db/userService';
@@ -26,16 +28,18 @@ import { exportFullBackup, restoreFullBackup } from '../../db/backupService';
 import { downloadTextFile } from '../../utils/export';
 import { formatCurrency, formatKwh } from '../../utils/format';
 import { parseCurrencyToAgorot, parseKwhToTenths } from '../../utils/math';
-import type { Meter, Settings, User } from '../../types/models';
+import type { Meter, Settings, User, WaterResident } from '../../types/models';
 
 interface UsersAndSettingsTabProps {
   users: User[];
+  waterResidents?: WaterResident[];
   allMeters: Meter[];
   settings: Settings;
 }
 
 export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
   users,
+  waterResidents = [],
   allMeters,
   settings,
 }) => {
@@ -48,6 +52,19 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
   const [editingUserId, setEditingUserId] = useState<number | null>(null);
   const [userMsg, setUserMsg] = useState('');
   const [userErr, setUserErr] = useState('');
+
+  // Import from water residents modal
+  const [importWaterOpen, setImportWaterOpen] = useState(false);
+  const [selectedWaterIds, setSelectedWaterIds] = useState<number[]>([]);
+  const [importingWater, setImportingWater] = useState(false);
+
+  const unlinkedWaterResidents = useMemo(
+    () =>
+      waterResidents.filter(
+        (r) => r.id && r.is_active && r.linked_electricity_user_id === null
+      ),
+    [waterResidents]
+  );
   const [paymentUser, setPaymentUser] = useState<User | null>(null);
   const [summaries, setSummaries] = useState<Record<number, UserFinancialSummary>>({});
   const [refreshTick, setRefreshTick] = useState(0);
@@ -237,6 +254,24 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
       {/* USERS SECTION */}
       {section === 'users' && (
         <div className="space-y-4">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedWaterIds(
+                unlinkedWaterResidents
+                  .map((r) => r.id)
+                  .filter((id): id is number => typeof id === 'number')
+              );
+              setImportWaterOpen(true);
+            }}
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-teal-200 bg-teal-50 px-4 text-xs font-bold text-teal-800 hover:bg-teal-100"
+          >
+            <Download className="h-4 w-4" />
+            <span>
+              استيراد من مستخدمي المياه ({unlinkedWaterResidents.length} متاح)
+            </span>
+          </button>
+
           <form
             onSubmit={handleSaveUser}
             className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
@@ -691,6 +726,94 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
         onClose={() => setPaymentUser(null)}
         onSaved={() => setRefreshTick((t) => t + 1)}
       />
+
+      <Modal
+        open={importWaterOpen}
+        onClose={() => setImportWaterOpen(false)}
+        title="استيراد من مستخدمي المياه"
+      >
+        {unlinkedWaterResidents.length === 0 ? (
+          <p className="py-4 text-center text-xs font-semibold text-slate-600">
+            جميع مستخدمي المياه مرتبطون بالفعل بمستخدمي الكهرباء.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-slate-700">
+                اختر السكان لاستيرادهم وربطهم تلقائياً:
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const allIds = unlinkedWaterResidents
+                    .map((r) => r.id)
+                    .filter((id): id is number => typeof id === 'number');
+                  setSelectedWaterIds(
+                    selectedWaterIds.length === allIds.length ? [] : allIds
+                  );
+                }}
+                className="font-bold text-teal-700 hover:underline"
+              >
+                {selectedWaterIds.length === unlinkedWaterResidents.length
+                  ? 'إلغاء تحديد الكل'
+                  : 'تحديد الكل'}
+              </button>
+            </div>
+
+            <div className="max-h-64 space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 p-2">
+              {unlinkedWaterResidents.map((r) => {
+                const checked = selectedWaterIds.includes(r.id!);
+                return (
+                  <label
+                    key={r.id}
+                    className="flex cursor-pointer items-center gap-2.5 rounded-lg p-2 hover:bg-slate-50"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setSelectedWaterIds((prev) =>
+                          checked
+                            ? prev.filter((id) => id !== r.id)
+                            : [...prev, r.id!]
+                        )
+                      }
+                    />
+                    <span className="text-xs font-bold text-slate-800">{r.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              disabled={importingWater || selectedWaterIds.length === 0}
+              onClick={async () => {
+                setImportingWater(true);
+                try {
+                  const count = await importElectricityUsersFromWaterResidents(
+                    selectedWaterIds
+                  );
+                  setUserMsg(`تم استيراد وربط ${count} مستخدم بنجاح`);
+                  setImportWaterOpen(false);
+                  setTimeout(() => setUserMsg(''), 2500);
+                } catch (err) {
+                  setUserErr(
+                    err instanceof Error ? err.message : 'تعذر استيراد المستخدمين'
+                  );
+                } finally {
+                  setImportingWater(false);
+                }
+              }}
+              className="min-h-[44px] w-full rounded-xl bg-teal-700 px-4 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+            >
+              {importingWater
+                ? 'جاري الاستيراد...'
+                : `استيراد المحددين (${selectedWaterIds.length})`}
+            </button>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

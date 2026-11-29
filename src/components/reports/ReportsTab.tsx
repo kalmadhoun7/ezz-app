@@ -4,9 +4,12 @@ import {
   FileSpreadsheet,
   FileText,
   MessageCircle,
+  Pencil,
   Share2,
+  Trash2,
   Check,
 } from 'lucide-react';
+import { Modal } from '../common/Modal';
 import { NumericInput } from '../common/NumericInput';
 import {
   buildInvoiceMessage,
@@ -17,12 +20,25 @@ import {
   type UserCycleReportRow,
   type UserStatementRow,
 } from '../../db/reportService';
+import {
+  addPayment,
+  deletePayment,
+  getUserPayments,
+  updatePayment,
+} from '../../db/userService';
 import { exportHtmlPdfReport, exportXlsxWorkbook } from '../../utils/export';
-import { formatCurrency, formatDateAr, formatKwh } from '../../utils/format';
-import { parseKwhToTenths } from '../../utils/math';
+import {
+  formatCurrency,
+  formatDateAr,
+  formatDateTimeAr,
+  formatKwh,
+  toDateTimeLocalValue,
+} from '../../utils/format';
+import { parseCurrencyToAgorot, parseKwhToTenths } from '../../utils/math';
 import type {
   Cycle,
   Meter,
+  Payment,
   Reading,
   Settings,
   User,
@@ -79,6 +95,14 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
     totalPaidAgorot: number;
     finalBalanceAgorot: number;
   }>({ rows: [], totalPaidAgorot: 0, finalBalanceAgorot: 0 });
+  const [statementPayments, setStatementPayments] = useState<Payment[]>([]);
+  const [statementRefresh, setStatementRefresh] = useState(0);
+  const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
+  const [editPayAmtStr, setEditPayAmtStr] = useState('');
+  const [editPayDateStr, setEditPayDateStr] = useState('');
+  const [editPayNotes, setEditPayNotes] = useState('');
+  const [payEditErr, setPayEditErr] = useState('');
+  const [addPayOpen, setAddPayOpen] = useState(false);
 
   useEffect(() => {
     if (cycles.length > 0 && selectedCycleId === '') {
@@ -117,14 +141,18 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
 
   useEffect(() => {
     if (queryMode !== 'statement' || !statementUserId) return;
-    getUserFullStatement(statementUserId).then((res) => {
+    Promise.all([
+      getUserFullStatement(statementUserId),
+      getUserPayments(statementUserId),
+    ]).then(([res, pays]) => {
       setStatementData({
         rows: res.rows,
         totalPaidAgorot: res.totalPaidAgorot,
         finalBalanceAgorot: res.finalBalanceAgorot,
       });
+      setStatementPayments(pays);
     });
-  }, [queryMode, statementUserId]);
+  }, [queryMode, statementUserId, statementRefresh]);
 
   const linkedWaterElecUserIds = useMemo(
     () =>
@@ -439,16 +467,17 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       `المستحق (${settings.currency_symbol})`,
       ...(isDetailed ? [`التراكمي (${settings.currency_symbol})`] : []),
     ];
-    const rows = statementData.rows.map((r) => [
+    const closedRows = statementData.rows.filter((r) => r.cycleStatus === 'CLOSED');
+    const rows = closedRows.map((r) => [
       r.cycleTitle,
       ...(isDetailed ? [formatKwh(r.consumptionTenths)] : []),
       ...(isDetailed && showDiscount ? [formatKwh(r.discountKwhTenths)] : []),
       formatCurrency(r.netAmountAgorot),
       ...(isDetailed ? [formatCurrency(r.cumulativeDueAfterCycleAgorot)] : []),
     ]);
-    const sumKwh = statementData.rows.reduce((s, r) => s + r.consumptionTenths, 0);
-    const sumDisc = statementData.rows.reduce((s, r) => s + r.discountKwhTenths, 0);
-    const sumNet = statementData.rows.reduce((s, r) => s + r.netAmountAgorot, 0);
+    const sumKwh = closedRows.reduce((s, r) => s + r.consumptionTenths, 0);
+    const sumDisc = closedRows.reduce((s, r) => s + r.discountKwhTenths, 0);
+    const sumNet = closedRows.reduce((s, r) => s + r.netAmountAgorot, 0);
 
     exportHtmlPdfReport({
       title: `كشف حساب — ${uName}`,
@@ -471,6 +500,29 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
         formatCurrency(sumNet),
         ...(isDetailed ? [formatCurrency(statementData.finalBalanceAgorot)] : []),
       ],
+      extraSections:
+        statementPayments.length > 0
+          ? [
+              {
+                title: 'تفاصيل الدفعات',
+                headers: [
+                  'التاريخ',
+                  `المبلغ (${settings.currency_symbol})`,
+                  'ملاحظات',
+                ],
+                rows: statementPayments.map((p) => [
+                  formatDateTimeAr(p.payment_date),
+                  formatCurrency(p.amount_agorot),
+                  p.notes || '—',
+                ]),
+                totalsRow: [
+                  'إجمالي الدفعات',
+                  formatCurrency(statementData.totalPaidAgorot),
+                  '',
+                ],
+              },
+            ]
+          : undefined,
     });
   };
 
@@ -912,6 +964,19 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
             </select>
             <button
               type="button"
+              onClick={() => {
+                setAddPayOpen(true);
+                setEditPayAmtStr('');
+                setEditPayDateStr(toDateTimeLocalValue());
+                setEditPayNotes('');
+                setPayEditErr('');
+              }}
+              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-teal-700 px-3 text-xs font-bold text-white hover:bg-teal-800"
+            >
+              <span>+ تسجيل دفعة</span>
+            </button>
+            <button
+              type="button"
               onClick={handleExportStatementPdf}
               className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-700 px-3.5 text-xs font-bold text-white hover:bg-rose-800"
             >
@@ -950,7 +1015,14 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                 className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-3.5 text-xs"
               >
                 <div>
-                  <p className="text-sm font-bold text-slate-900">{r.cycleTitle}</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="text-sm font-bold text-slate-900">{r.cycleTitle}</p>
+                    {r.cycleStatus === 'OPEN' && (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                        دورة مفتوحة (غير مقفلة بعد)
+                      </span>
+                    )}
+                  </div>
                   <p className="text-slate-500">
                     السحب: {formatKwh(r.consumptionTenths)} ك.و
                     {showDiscount && r.discountKwhTenths > 0
@@ -969,8 +1041,147 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               </div>
             ))}
           </div>
+          <div className="space-y-2 pt-2">
+            <h4 className="text-xs font-bold text-slate-700">
+              سجل الدفعات ({statementPayments.length})
+            </h4>
+            {statementPayments.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500">
+                لا توجد دفعات مسجلة لهذا المستخدم.
+              </div>
+            ) : (
+              statementPayments.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5"
+                >
+                  <div>
+                    <p className="text-sm font-bold tabular-nums text-emerald-700">
+                      {formatCurrency(p.amount_agorot)} {settings.currency_symbol}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      {formatDateTimeAr(p.payment_date)}
+                      {p.notes ? ` • ${p.notes}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label="تعديل الدفعة"
+                      onClick={() => {
+                        setEditingPayment(p);
+                        setEditPayAmtStr(formatCurrency(p.amount_agorot));
+                        setEditPayDateStr(toDateTimeLocalValue(p.payment_date));
+                        setEditPayNotes(p.notes ?? '');
+                        setPayEditErr('');
+                      }}
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="حذف الدفعة"
+                      onClick={async () => {
+                        if (!p.id) return;
+                        if (!window.confirm('هل تريد حذف هذه الدفعة؟')) return;
+                        await deletePayment(p.id);
+                        setStatementRefresh((t) => t + 1);
+                      }}
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
+
+      <Modal
+        open={addPayOpen || !!editingPayment}
+        onClose={() => {
+          setAddPayOpen(false);
+          setEditingPayment(null);
+        }}
+        title={editingPayment ? 'تعديل الدفعة' : 'تسجيل دفعة جديدة'}
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setPayEditErr('');
+            const ag = parseCurrencyToAgorot(editPayAmtStr);
+            if (!ag || ag <= 0) {
+              setPayEditErr('يرجى إدخال مبلغ صحيح أكبر من صفر');
+              return;
+            }
+            try {
+              if (editingPayment?.id) {
+                await updatePayment(editingPayment.id, {
+                  amount_agorot: ag,
+                  payment_date: new Date(editPayDateStr).toISOString(),
+                  notes: editPayNotes,
+                });
+                setEditingPayment(null);
+              } else if (statementUserId) {
+                await addPayment({
+                  user_id: statementUserId,
+                  amount_agorot: ag,
+                  payment_date: new Date(editPayDateStr).toISOString(),
+                  notes: editPayNotes,
+                });
+                setAddPayOpen(false);
+              }
+              setStatementRefresh((t) => t + 1);
+            } catch (err) {
+              setPayEditErr(err instanceof Error ? err.message : 'تعذر حفظ الدفعة');
+            }
+          }}
+          className="space-y-3"
+        >
+          <NumericInput
+            label={`المبلغ (${settings.currency_symbol})`}
+            maxDecimals={2}
+            value={editPayAmtStr}
+            onChange={setEditPayAmtStr}
+          />
+          <div>
+            <label className="mb-1 block text-xs font-bold text-slate-700">
+              تاريخ الدفعة:
+            </label>
+            <input
+              type="datetime-local"
+              value={editPayDateStr}
+              onChange={(e) => setEditPayDateStr(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm font-semibold"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-bold text-slate-700">
+              ملاحظات:
+            </label>
+            <input
+              type="text"
+              value={editPayNotes}
+              onChange={(e) => setEditPayNotes(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm"
+            />
+          </div>
+          {payEditErr && (
+            <p className="rounded-xl bg-rose-50 p-2.5 text-xs font-bold text-rose-700">
+              {payEditErr}
+            </p>
+          )}
+          <button
+            type="submit"
+            className="min-h-[44px] w-full rounded-xl bg-teal-700 px-4 text-sm font-bold text-white hover:bg-teal-800"
+          >
+            حفظ تعديل الدفعة
+          </button>
+        </form>
+      </Modal>
     </div>
   );
 };

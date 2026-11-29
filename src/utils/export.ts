@@ -91,6 +91,12 @@ export interface PdfReportInput {
   headers: string[];
   rows: (string | number)[][];
   totalsRow?: (string | number)[];
+  extraSections?: {
+    title: string;
+    headers: string[];
+    rows: (string | number)[][];
+    totalsRow?: (string | number)[];
+  }[];
 }
 
 /**
@@ -134,6 +140,28 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
         .map((cell) => `<td>${escapeHtml(cell)}</td>`)
         .join('')}</tr></tfoot>`
     : '';
+
+  const extraSectionsHtml = (report.extraSections ?? [])
+    .map((sec) => {
+      const secHeaders = `<tr>${sec.headers
+        .map((h) => `<th>${escapeHtml(h)}</th>`)
+        .join('')}</tr>`;
+      const secRows = sec.rows
+        .map(
+          (r) =>
+            `<tr>${r.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`
+        )
+        .join('');
+      const secTotals = sec.totalsRow
+        ? `<tfoot><tr class="totals-row">${sec.totalsRow
+            .map((cell) => `<td>${escapeHtml(cell)}</td>`)
+            .join('')}</tr></tfoot>`
+        : '';
+      return `<h2 style="margin:20px 0 8px;font-size:15px;color:#0f766e;">${escapeHtml(
+        sec.title
+      )}</h2><table><thead>${secHeaders}</thead><tbody>${secRows}</tbody>${secTotals}</table>`;
+    })
+    .join('');
 
   const html = `<!doctype html>
 <html lang="ar" dir="rtl">
@@ -250,6 +278,7 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
     <tbody>${rowsHtml}</tbody>
     ${totalsHtml}
   </table>
+  ${extraSectionsHtml}
 </body>
 </html>`;
 

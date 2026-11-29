@@ -25,6 +25,7 @@ export interface ReadingRangeReportRow {
 export interface UserStatementRow {
   cycleId: number;
   cycleTitle: string;
+  cycleStatus: 'OPEN' | 'CLOSED';
   startDate: string;
   endDate: string | null;
   kwhPriceAgorot: number;
@@ -288,6 +289,7 @@ export async function getUserFullStatement(userId: number): Promise<{
     rows.push({
       cycleId: c.id!,
       cycleTitle: c.title,
+      cycleStatus: c.status,
       startDate: c.start_date,
       endDate: c.end_date,
       kwhPriceAgorot: c.kwh_price_agorot,

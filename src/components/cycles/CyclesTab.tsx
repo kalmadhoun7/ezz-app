@@ -9,7 +9,6 @@ import {
   Lock,
   Pencil,
   Plus,
-  RotateCcw,
   SearchCheck,
   UserCheck,
 } from 'lucide-react';
@@ -24,7 +23,6 @@ import { updateCycleTitle } from '../../db/cycleService';
 import {
   analyzeCycleDiscrepancies,
   applyPostCloseShift,
-  reopenCycle,
 } from '../../db/closingEngine';
 import { Modal } from '../common/Modal';
 import { PreShiftAuditModal } from './PreShiftAuditModal';
@@ -35,6 +33,7 @@ import type { Cycle, Meter, PendingGap, Reading, Settings, User } from '../../ty
 interface CyclesTabProps {
   activeMainMeter: Meter | undefined;
   openCycle: Cycle | undefined;
+  extraOpenCycles?: Cycle[];
   closedCycles: Cycle[];
   readings: Reading[];
   pendingGaps: PendingGap[];
@@ -47,6 +46,7 @@ interface CyclesTabProps {
 export const CyclesTab: React.FC<CyclesTabProps> = ({
   activeMainMeter,
   openCycle,
+  extraOpenCycles = [],
   closedCycles,
   readings,
   pendingGaps,
@@ -61,6 +61,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
   const [auditCycleId, setAuditCycleId] = useState<number | null>(null);
   const [finalViewCycle, setFinalViewCycle] = useState<Cycle | null>(null);
   const [pastCycleModalOpen, setPastCycleModalOpen] = useState(false);
+  const [editingClosedCycle, setEditingClosedCycle] = useState<Cycle | null>(null);
   const [reopenError, setReopenError] = useState('');
   const [showScanResults, setShowScanResults] = useState(false);
   const [editingCycle, setEditingCycle] = useState<Cycle | null>(null);
@@ -145,22 +146,6 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
       'KEEP_AS_IS'
     );
     setAssigningInternalKey(null);
-  };
-
-  const handleReopen = async (cycleId: number) => {
-    setReopenError('');
-    if (
-      !window.confirm(
-        'هل تريد إعادة فتح هذه الدورة للتعديل؟ سيتم استرجاع القراءات الأصلية قبل الإزاحة.'
-      )
-    ) {
-      return;
-    }
-    try {
-      await reopenCycle(cycleId);
-    } catch (err) {
-      setReopenError(err instanceof Error ? err.message : 'تعذر إعادة فتح الدورة');
-    }
   };
 
   const totalConsumption = readings.reduce((s, r) => s + r.consumption_tenths, 0);
@@ -478,6 +463,36 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
             {reopenError}
           </p>
         )}
+        {extraOpenCycles.length > 0 && (
+          <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-3.5">
+            <h3 className="text-xs font-bold text-amber-900">
+              دورات كهرباء مفتوحة إضافية ({extraOpenCycles.length})
+            </h3>
+            {extraOpenCycles.map((ec) => (
+              <div
+                key={ec.id}
+                className="flex items-center justify-between gap-2 rounded-xl bg-white p-2.5 text-xs"
+              >
+                <div>
+                  <p className="font-bold text-slate-900">{ec.title}</p>
+                  <p className="text-[11px] text-slate-500">
+                    بدأت في {formatDateAr(ec.start_date)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingClosedCycle(ec);
+                    setPastCycleModalOpen(true);
+                  }}
+                  className="min-h-[36px] rounded-lg bg-teal-700 px-3 font-bold text-white hover:bg-teal-800"
+                >
+                  إقفال / تعديل
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         {closedCycles.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500">
             لا توجد دورات مغلقة بعد.
@@ -540,11 +555,14 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleReopen(c.id!)}
-                    className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                    onClick={() => {
+                      setEditingClosedCycle(c);
+                      setPastCycleModalOpen(true);
+                    }}
+                    className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 text-xs font-bold text-teal-900 hover:bg-teal-100"
                   >
-                    <RotateCcw className="h-4 w-4" />
-                    <span>إعادة فتح للتعديل</span>
+                    <Pencil className="h-4 w-4" />
+                    <span>تعديل الدورة</span>
                   </button>
                   {cyclesWithPendingShift.has(c.id!) && (
                     <button
@@ -592,10 +610,19 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
 
       <AddPastCycleModal
         open={pastCycleModalOpen}
-        onClose={() => setPastCycleModalOpen(false)}
+        onClose={() => {
+          setPastCycleModalOpen(false);
+          setEditingClosedCycle(null);
+        }}
         mainMeter={activeMainMeter}
         users={users}
         settings={settings}
+        editingCycle={editingClosedCycle}
+        canReopenAsActive={
+          !!editingClosedCycle &&
+          editingClosedCycle.id === closedCycles[0]?.id &&
+          readings.length === 0
+        }
       />
 
       <Modal

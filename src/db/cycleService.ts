@@ -127,6 +127,131 @@ export async function createHistoricalClosedCycle(input: {
   );
 }
 
+export async function getClosedElectricityCycleEditData(cycleId: number): Promise<{
+  cycle: Cycle | undefined;
+  userEntries: { user_id: number; kwh_tenths: number; discount_kwh_tenths: number }[];
+}> {
+  const [cycle, readings, adjs] = await Promise.all([
+    db.cycles.get(cycleId),
+    db.readings.where('cycle_id').equals(cycleId).toArray(),
+    db.cycle_user_adjustments.where('cycle_id').equals(cycleId).toArray(),
+  ]);
+
+  const kwhByUser = new Map<number, number>();
+  for (const r of readings) {
+    if (cycle && r.meter_id !== cycle.meter_id) continue;
+    kwhByUser.set(r.user_id, (kwhByUser.get(r.user_id) ?? 0) + r.consumption_tenths);
+  }
+  const discByUser = new Map<number, number>();
+  for (const a of adjs) {
+    discByUser.set(a.user_id, a.discount_kwh_tenths);
+  }
+
+  const allUids = new Set<number>([...kwhByUser.keys(), ...discByUser.keys()]);
+  const userEntries = Array.from(allUids).map((uid) => ({
+    user_id: uid,
+    kwh_tenths: kwhByUser.get(uid) ?? 0,
+    discount_kwh_tenths: discByUser.get(uid) ?? 0,
+  }));
+
+  return { cycle, userEntries };
+}
+
+export async function updateHistoricalClosedCycle(input: {
+  cycleId: number;
+  title?: string;
+  start_date: string;
+  end_date: string;
+  opening_reading_tenths: number;
+  closing_reading_tenths: number;
+  kwh_price_agorot: number;
+  bill_amount_agorot: number;
+  userEntries: {
+    user_id: number;
+    kwh_tenths: number;
+    discount_kwh_tenths: number;
+  }[];
+}): Promise<void> {
+  return db.transaction(
+    'rw',
+    [db.cycles, db.readings, db.cycle_user_adjustments, db.water_cycles],
+    async () => {
+      const existing = await db.cycles.get(input.cycleId);
+      if (!existing) throw new Error('الدورة غير موجودة');
+
+      const billKwhTenths = Math.max(
+        0,
+        input.closing_reading_tenths - input.opening_reading_tenths
+      );
+      const title =
+        input.title?.trim() ||
+        `دورة "${formatDateSlash(input.start_date)} - ${formatDateSlash(input.end_date)}"`;
+
+      await db.cycles.update(input.cycleId, {
+        status: 'CLOSED',
+        title,
+        start_date: input.start_date,
+        end_date: input.end_date,
+        opening_reading_tenths: input.opening_reading_tenths,
+        closing_reading_tenths: input.closing_reading_tenths,
+        kwh_price_agorot: input.kwh_price_agorot,
+        bill_prev_tenths: input.opening_reading_tenths,
+        bill_curr_tenths: input.closing_reading_tenths,
+        bill_kwh_tenths: billKwhTenths,
+        bill_amount_agorot: input.bill_amount_agorot,
+      });
+
+      const oldReadings = await db.readings
+        .where('cycle_id')
+        .equals(input.cycleId)
+        .filter((r) => r.meter_id === existing.meter_id)
+        .toArray();
+      for (const r of oldReadings) {
+        if (r.id !== undefined) await db.readings.delete(r.id);
+      }
+      await db.cycle_user_adjustments.where('cycle_id').equals(input.cycleId).delete();
+
+      let seq = 1;
+      for (const entry of input.userEntries) {
+        if (entry.kwh_tenths > 0) {
+          await db.readings.add({
+            cycle_id: input.cycleId,
+            meter_id: existing.meter_id,
+            user_id: entry.user_id,
+            prev_reading_tenths: 0,
+            curr_reading_tenths: entry.kwh_tenths,
+            consumption_tenths: entry.kwh_tenths,
+            recorded_at: input.end_date,
+            sequence_order: seq++,
+            notes: 'تعديل دورة كهرباء مغلقة',
+            linked_sub_reading_id: null,
+            is_system_generated_from_loss: false,
+          });
+        }
+        if (entry.discount_kwh_tenths > 0) {
+          await db.cycle_user_adjustments.add({
+            cycle_id: input.cycleId,
+            user_id: entry.user_id,
+            discount_kwh_tenths: entry.discount_kwh_tenths,
+            surcharge_agorot: 0,
+          });
+        }
+      }
+
+      const linkedWaterCycles = await db.water_cycles
+        .filter((wc) => wc.linked_electricity_cycle_id === input.cycleId)
+        .toArray();
+      for (const wc of linkedWaterCycles) {
+        if (wc.id !== undefined) {
+          await db.water_cycles.update(wc.id, {
+            title: deriveWaterCycleTitle(title),
+          });
+        }
+      }
+    }
+  );
+}
+
 export async function getSuggestedOpeningReading(mainMeterId: number): Promise<number> {
   const cycles = await getCyclesForMeter(mainMeterId);
   const lastClosed = cycles.find((c) => c.status === 'CLOSED' && c.closing_reading_tenths !== null);

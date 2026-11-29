@@ -31,6 +31,53 @@ export async function addUser(input: {
   return id as number;
 }
 
+export async function importElectricityUsersFromWaterResidents(
+  residentIds: number[]
+): Promise<number> {
+  if (residentIds.length === 0) return 0;
+  return db.transaction('rw', [db.users, db.water_residents], async () => {
+    const allUsers = await db.users.toArray();
+    const userByName = new Map(allUsers.map((u) => [u.name, u]));
+
+    let importedCount = 0;
+    for (const residentId of residentIds) {
+      const res = await db.water_residents.get(residentId);
+      if (!res || !res.id || res.linked_electricity_user_id !== null) continue;
+
+      const existingSameName = userByName.get(res.name);
+      if (existingSameName?.id) {
+        await db.water_residents.update(res.id, {
+          linked_electricity_user_id: existingSameName.id,
+        });
+        importedCount++;
+        continue;
+      }
+
+      const newUserId = (await db.users.add({
+        name: res.name,
+        whatsapp_phone: res.whatsapp_phone ?? null,
+        notes: '',
+        is_active: true,
+        created_at: new Date().toISOString(),
+      })) as number;
+
+      await db.water_residents.update(res.id, {
+        linked_electricity_user_id: newUserId,
+      });
+      userByName.set(res.name, {
+        id: newUserId,
+        name: res.name,
+        whatsapp_phone: res.whatsapp_phone ?? null,
+        notes: '',
+        is_active: true,
+        created_at: new Date().toISOString(),
+      });
+      importedCount++;
+    }
+    return importedCount;
+  });
+}
+
 export async function updateUser(
   id: number,
   updates: Partial<Pick<User, 'name' | 'whatsapp_phone' | 'notes' | 'is_active'>>
@@ -101,6 +148,48 @@ export interface UserFinancialSummary {
  * Computes a user's cumulative balance across all CLOSED cycles minus total payments.
  * Note: Only counts MAIN meter readings to prevent double-billing sub-meters.
  */
+export async function addPayment(input: {
+  user_id: number;
+  amount_agorot: number;
+  payment_date: string;
+  notes?: string;
+}): Promise<number> {
+  if (input.amount_agorot <= 0) {
+    throw new Error('مبلغ الدفعة يجب أن يكون أكبر من صفر');
+  }
+  const id = await db.payments.add({
+    user_id: input.user_id,
+    cycle_id: null,
+    amount_agorot: input.amount_agorot,
+    payment_date: input.payment_date,
+    notes: input.notes?.trim() ?? '',
+  });
+  return id as number;
+}
+
+export async function getUserPayments(userId: number): Promise<import('../types/models').Payment[]> {
+  const list = await db.payments.where('user_id').equals(userId).toArray();
+  return list.sort((a, b) => b.payment_date.localeCompare(a.payment_date));
+}
+
+export async function updatePayment(
+  paymentId: number,
+  updates: { amount_agorot: number; payment_date: string; notes: string }
+): Promise<void> {
+  if (updates.amount_agorot <= 0) {
+    throw new Error('مبلغ الدفعة يجب أن يكون أكبر من صفر');
+  }
+  await db.payments.update(paymentId, {
+    amount_agorot: updates.amount_agorot,
+    payment_date: updates.payment_date,
+    notes: updates.notes.trim(),
+  });
+}
+
+export async function deletePayment(paymentId: number): Promise<void> {
+  await db.payments.delete(paymentId);
+}
+
 export async function getUserFinancialSummary(userId: number): Promise<UserFinancialSummary> {
   const [cycles, meters, allUserReadings, adjustments, payments] = await Promise.all([
     db.cycles.toArray(),

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, RotateCcw } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { NumericInput } from '../common/NumericInput';
 import {
@@ -7,6 +7,9 @@ import {
   createClosedPastWaterCycle,
   deriveWaterCycleTitle,
   getElectricityUserCycleBreakdown,
+  getWaterCycleEditData,
+  reopenWaterCycle,
+  updateClosedWaterCycle,
   type ElectricityUserCycleBreakdown,
 } from '../../db/waterService';
 import {
@@ -40,6 +43,8 @@ interface AddPastWaterCycleModalProps {
   residents: WaterResident[];
   electricityUsers: User[];
   settings: Settings;
+  editingCycle?: WaterCycle | null;
+  canReopenAsActive?: boolean;
 }
 
 export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
@@ -50,17 +55,20 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
   residents,
   electricityUsers,
   settings,
+  editingCycle = null,
+  canReopenAsActive = false,
 }) => {
   const unlinkedClosedElecCycles = useMemo(() => {
     const linkedIds = new Set(
       waterCycles
+        .filter((wc) => wc.id !== editingCycle?.id)
         .map((wc) => wc.linked_electricity_cycle_id)
         .filter((id): id is number => id !== null)
     );
     return electricityCycles.filter(
       (ec) => ec.id && ec.status === 'CLOSED' && !linkedIds.has(ec.id)
     );
-  }, [electricityCycles, waterCycles]);
+  }, [electricityCycles, waterCycles, editingCycle?.id]);
 
   const [step, setStep] = useState<1 | 2>(1);
   const [selectedElecId, setSelectedElecId] = useState<number>(0);
@@ -84,8 +92,47 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (open) {
-      setStep(1);
+    if (!open) return;
+    let cancelled = false;
+    setStep(1);
+    setError('');
+
+    if (editingCycle?.id) {
+      setSelectedElecId(editingCycle.linked_electricity_cycle_id ?? unlinkedClosedElecCycles[0]?.id ?? 0);
+      setSourceElecUserId(
+        editingCycle.source_electricity_user_id ??
+          settings.water_source_electricity_user_id ??
+          electricityUsers[0]?.id ??
+          0
+      );
+      setDiscountMode(editingCycle.discount_mode ?? 'NET_BUILDING_BILL');
+      setTitle(editingCycle.title);
+      setEndDateStr(
+        toDateTimeLocalValue(editingCycle.end_date ?? editingCycle.closed_at ?? undefined)
+      );
+
+      getWaterCycleEditData(editingCycle.id).then(({ readings, adjustments }) => {
+        if (cancelled) return;
+        const pStrs: Record<number, string> = {};
+        const cStrs: Record<number, string> = {};
+        for (const r of readings) {
+          pStrs[r.resident_id] = formatWaterCups(r.prev_reading_thousandths);
+          cStrs[r.resident_id] = formatWaterCups(r.curr_reading_thousandths);
+        }
+        const dAgorot: Record<number, number> = {};
+        const dStrs: Record<number, string> = {};
+        for (const a of adjustments) {
+          if (a.discount_agorot > 0) {
+            dAgorot[a.resident_id] = a.discount_agorot;
+            dStrs[a.resident_id] = formatCurrency(a.discount_agorot);
+          }
+        }
+        setPrevStrs(pStrs);
+        setCurrStrs(cStrs);
+        setDiscountsAgorot(dAgorot);
+        setDiscountStrs(dStrs);
+      });
+    } else {
       const first = unlinkedClosedElecCycles[0];
       setSelectedElecId(first?.id ?? 0);
       setSourceElecUserId(
@@ -100,9 +147,12 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
       setCurrStrs({});
       setDiscountStrs({});
       setDiscountsAgorot({});
-      setError('');
     }
-  }, [open, unlinkedClosedElecCycles.length]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, editingCycle?.id, unlinkedClosedElecCycles.length]);
 
   useEffect(() => {
     if (!open || !selectedElecId || !sourceElecUserId) return;
@@ -267,16 +317,29 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
         });
 
       const chosenElec = unlinkedClosedElecCycles.find((c) => c.id === selectedElecId);
-      await createClosedPastWaterCycle({
-        linkedElectricityCycleId: selectedElecId,
-        sourceElectricityUserId: sourceElecUserId,
-        discountMode,
-        title,
-        startDate: chosenElec?.start_date,
-        endDate: endDateStr ? new Date(endDateStr).toISOString() : undefined,
-        readings: readingsPayload,
-        residentDiscountsAgorot: discountsAgorot,
-      });
+      if (editingCycle?.id) {
+        await updateClosedWaterCycle({
+          waterCycleId: editingCycle.id,
+          linkedElectricityCycleId: selectedElecId,
+          sourceElectricityUserId: sourceElecUserId,
+          discountMode,
+          title,
+          endDate: endDateStr ? new Date(endDateStr).toISOString() : undefined,
+          readings: readingsPayload,
+          residentDiscountsAgorot: discountsAgorot,
+        });
+      } else {
+        await createClosedPastWaterCycle({
+          linkedElectricityCycleId: selectedElecId,
+          sourceElectricityUserId: sourceElecUserId,
+          discountMode,
+          title,
+          startDate: chosenElec?.start_date,
+          endDate: endDateStr ? new Date(endDateStr).toISOString() : undefined,
+          readings: readingsPayload,
+          residentDiscountsAgorot: discountsAgorot,
+        });
+      }
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر إضافة دورة المياه السابقة');
@@ -289,7 +352,9 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
     <Modal
       open={open}
       onClose={onClose}
-      title={`إضافة دورة مياه سابقة (مغلقة) — خطوة ${step} من 2`}
+      title={`${
+        editingCycle ? 'تعديل دورة مياه مغلقة' : 'إضافة دورة مياه سابقة (مغلقة)'
+      } — خطوة ${step} من 2`}
       headerExtra={
         step === 2 ? (
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold tabular-nums">
@@ -594,6 +659,35 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
               >
                 <ArrowRight className="h-4 w-4" />
                 <span>السابق</span>
+              </button>
+            ) : editingCycle?.id && canReopenAsActive ? (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={async () => {
+                  if (
+                    !window.confirm(
+                      'هل تريد إرجاع هذه الدورة إلى دورة نشطة (مفتوحة)؟'
+                    )
+                  )
+                    return;
+                  setError('');
+                  setSaving(true);
+                  try {
+                    await reopenWaterCycle(editingCycle.id!);
+                    onClose();
+                  } catch (err) {
+                    setError(
+                      err instanceof Error ? err.message : 'تعذر إعادة فتح الدورة'
+                    );
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+                className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-900 hover:bg-amber-100"
+              >
+                <RotateCcw className="h-4 w-4" />
+                <span>إعادة فتح كدورة نشطة</span>
               </button>
             ) : (
               <div />

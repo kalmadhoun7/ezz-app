@@ -1,11 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { History, Lock, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { History, Lock, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { AddPastWaterCycleModal } from './AddPastWaterCycleModal';
 import {
   deleteOpenWaterCycle,
   deriveWaterCycleTitle,
-  reopenWaterCycle,
   updateOpenWaterCycle,
   updateWaterCycleTitle,
 } from '../../db/waterService';
@@ -21,6 +20,7 @@ import type {
 
 interface WaterCyclesTabProps {
   openCycle: WaterCycle | undefined;
+  extraOpenCycles?: WaterCycle[];
   closedCycles: WaterCycle[];
   allWaterCycles: WaterCycle[];
   electricityCycles: Cycle[];
@@ -34,6 +34,7 @@ interface WaterCyclesTabProps {
 
 export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
   openCycle,
+  extraOpenCycles = [],
   closedCycles,
   allWaterCycles,
   electricityCycles,
@@ -48,6 +49,7 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
   const [editTitle, setEditTitle] = useState('');
   const [editLinkedElecId, setEditLinkedElecId] = useState<number | ''>('');
   const [pastModalOpen, setPastModalOpen] = useState(false);
+  const [editingClosedCycle, setEditingClosedCycle] = useState<WaterCycle | null>(null);
   const [error, setError] = useState('');
 
   const availableElectricityForOpen = useMemo(() => {
@@ -82,16 +84,6 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
       await deleteOpenWaterCycle(openCycle.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر حذف دورة المياه');
-    }
-  };
-
-  const handleReopen = async (id: number) => {
-    setError('');
-    if (!window.confirm('هل تريد إعادة فتح دورة المياه للتعديل؟')) return;
-    try {
-      await reopenWaterCycle(id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إعادة فتح الدورة');
     }
   };
 
@@ -173,6 +165,37 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
         <p className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">
           {error}
         </p>
+      )}
+
+      {extraOpenCycles.length > 0 && (
+        <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-3.5">
+          <h3 className="text-xs font-bold text-amber-900">
+            دورات مياه مفتوحة إضافية ({extraOpenCycles.length})
+          </h3>
+          {extraOpenCycles.map((ec) => (
+            <div
+              key={ec.id}
+              className="flex items-center justify-between gap-2 rounded-xl bg-white p-2.5 text-xs"
+            >
+              <div>
+                <p className="font-bold text-slate-900">{ec.title}</p>
+                <p className="text-[11px] text-slate-500">
+                  بدأت في {formatDateAr(ec.start_date)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingClosedCycle(ec);
+                  setPastModalOpen(true);
+                }}
+                className="min-h-[36px] rounded-lg bg-sky-700 px-3 font-bold text-white hover:bg-sky-800"
+              >
+                إقفال / تعديل
+              </button>
+            </div>
+          ))}
+        </div>
       )}
 
       <div className="space-y-2.5">
@@ -272,11 +295,14 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
                 <div className="border-t border-slate-100 pt-2">
                   <button
                     type="button"
-                    onClick={() => handleReopen(c.id!)}
-                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                    onClick={() => {
+                      setEditingClosedCycle(c);
+                      setPastModalOpen(true);
+                    }}
+                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 text-xs font-bold text-sky-900 hover:bg-sky-100"
                   >
-                    <RotateCcw className="h-4 w-4" />
-                    <span>إعادة فتح للتعديل</span>
+                    <Pencil className="h-4 w-4" />
+                    <span>تعديل الدورة</span>
                   </button>
                 </div>
               </div>
@@ -368,12 +394,21 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
 
       <AddPastWaterCycleModal
         open={pastModalOpen}
-        onClose={() => setPastModalOpen(false)}
+        onClose={() => {
+          setPastModalOpen(false);
+          setEditingClosedCycle(null);
+        }}
         electricityCycles={electricityCycles}
         waterCycles={allWaterCycles}
         residents={residents}
         electricityUsers={electricityUsers}
         settings={settings}
+        editingCycle={editingClosedCycle}
+        canReopenAsActive={
+          !!editingClosedCycle &&
+          editingClosedCycle.id === closedCycles[0]?.id &&
+          readings.length === 0
+        }
       />
     </div>
   );
