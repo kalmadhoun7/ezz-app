@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { Droplets, Zap } from 'lucide-react';
 import { db, ensureInitialData } from './db/database';
 import type {
   Cycle,
@@ -9,17 +10,19 @@ import type {
   WaterReading,
   WaterResident,
 } from './types/models';
-import { TopHeader, type AppSection } from './components/layout/TopHeader';
+import { TopHeader } from './components/layout/TopHeader';
+import { LoadingState } from './components/common/LoadingState';
 import { BottomNav, type TabKey } from './components/layout/BottomNav';
-import { DashboardTab } from './components/dashboard/DashboardTab';
+import { UnifiedDashboardTab } from './components/dashboard/UnifiedDashboardTab';
 import { AddReadingTab } from './components/readings/AddReadingTab';
 import { CyclesTab } from './components/cycles/CyclesTab';
 import { OpenCycleModal } from './components/cycles/OpenCycleModal';
 import { ClosingWizardModal } from './components/cycles/ClosingWizardModal';
 import { UnifiedReportsTab } from './components/reports/UnifiedReportsTab';
 import { PeopleTab } from './components/people/PeopleTab';
+import { FundTab } from './components/fund/FundTab';
 import { UsersAndSettingsTab } from './components/settings/UsersAndSettingsTab';
-import { WaterDashboardTab } from './components/water/WaterDashboardTab';
+import { DataToolsSettings } from './components/settings/DataToolsSettings';
 import { WaterAddReadingTab } from './components/water/WaterAddReadingTab';
 import { WaterCyclesTab } from './components/water/WaterCyclesTab';
 import { WaterClosingWizardModal } from './components/water/WaterClosingWizardModal';
@@ -28,7 +31,9 @@ import { OpenWaterCycleModal } from './components/water/OpenWaterCycleModal';
 
 export function App() {
   const [ready, setReady] = useState(false);
-  const [appSection, setAppSection] = useState<AppSection>('electricity');
+  const [selectedService, setSelectedService] = useState<'electricity' | 'water'>(() =>
+    localStorage.getItem('last-selected-service') === 'water' ? 'water' : 'electricity'
+  );
   const [activeTab, setActiveTab] = useState<TabKey>('dashboard');
   const [activeMeterId, setActiveMeterId] = useState<number | null>(null);
   const [openCycleModalOpen, setOpenCycleModalOpen] = useState(false);
@@ -36,6 +41,12 @@ export function App() {
   const [waterOpenCycleModalOpen, setWaterOpenCycleModalOpen] = useState(false);
   const [waterClosingWizardOpen, setWaterClosingWizardOpen] = useState(false);
   const [preselectedUserId, setPreselectedUserId] = useState<number | null>(null);
+  const [preselectedResidentId, setPreselectedResidentId] = useState<number | null>(null);
+
+  const chooseService = (service: 'electricity' | 'water') => {
+    setSelectedService(service);
+    localStorage.setItem('last-selected-service', service);
+  };
 
   useEffect(() => {
     ensureInitialData().then(() => setReady(true));
@@ -152,63 +163,97 @@ export function App() {
 
   if (!ready || !settings) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm font-bold text-slate-600">
-        جارٍ تهيئة قاعدة البيانات المحلية...
+      <div className="flex min-h-screen items-center justify-center bg-brand-secondary-100 p-6">
+        <LoadingState label="جارٍ تجهيز التطبيق والبيانات المحلية…" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-[calc(6rem+env(safe-area-inset-bottom))]">
+    <div className="min-h-screen bg-brand-secondary-100 pb-[calc(6rem+env(safe-area-inset-bottom))]">
       <TopHeader
-        section={appSection}
-        onChangeSection={(s) => {
-          setAppSection(s);
-          if (!['people', 'reports', 'settings'].includes(activeTab)) setActiveTab('dashboard');
-        }}
+        onSettingsClick={() => setActiveTab('settings')}
         mainMeters={mainMeters}
         activeMeterId={activeMeterId}
         onSelectMeter={setActiveMeterId}
-        onSettingsClick={() => setActiveTab('settings')}
       />
 
       <main className="mx-auto max-w-2xl px-4 py-4">
         {activeTab === 'people' && (
           <PeopleTab users={users} residents={waterResidents} settings={settings} />
         )}
+        {activeTab === 'fund' && <FundTab settings={settings} />}
         {activeTab === 'reports' && (
           <UnifiedReportsTab activeMainMeter={activeMainMeter} electricityCycles={meterCycles} electricityUsers={users} waterCycles={waterCycles} waterResidents={waterResidents} settings={settings} />
         )}
-        {appSection === 'electricity' ? (
+        {activeTab === 'dashboard' && (
+          <UnifiedDashboardTab
+            activeMainMeter={activeMainMeter}
+            electricityCycle={openCycle}
+            electricityReadings={openCycleMainReadings}
+            pendingGaps={pendingGaps}
+            users={users}
+            waterCycle={openWaterCycle}
+            waterReadings={openWaterReadings}
+            residents={waterResidents}
+            electricityCycles={meterCycles}
+            settings={settings}
+            onChoose={(service, destination) => {
+              chooseService(service);
+              setPreselectedUserId(null);
+              setPreselectedResidentId(null);
+              setActiveTab(destination);
+            }}
+            onAddForPerson={(service, personId) => {
+              chooseService(service);
+              setPreselectedUserId(service === 'electricity' ? personId : null);
+              setPreselectedResidentId(service === 'water' ? personId : null);
+              setActiveTab('add-reading');
+            }}
+            onOpenCycle={(service) => {
+              chooseService(service);
+              if (service === 'water') setWaterOpenCycleModalOpen(true);
+              else setOpenCycleModalOpen(true);
+            }}
+          />
+        )}
+        {activeTab !== 'people' && activeTab !== 'fund' && activeTab !== 'reports' && activeTab !== 'dashboard' && (
           <>
-            {activeTab === 'dashboard' && (
-              <DashboardTab
-                activeMainMeter={activeMainMeter}
-                openCycle={openCycle}
-                readings={openCycleMainReadings}
-                pendingGaps={pendingGaps}
-                users={users}
-                settings={settings}
-                onAddReadingClick={(uid) => {
-                  setPreselectedUserId(uid ?? null);
-                  setActiveTab('add-reading');
-                }}
-                onOpenCycleClick={() => setOpenCycleModalOpen(true)}
-                onGoToCycles={() => setActiveTab('cycles')}
-              />
+            {activeTab === 'settings' ? (
+              <div className="space-y-4">
+                <header className="px-1"><h2 className="text-2xl font-extrabold text-brand-900">الإعدادات والإدارة</h2><p className="mt-1 text-sm text-slate-500">إدارة السكان والعدادات وخيارات كل خدمة من مكان واحد.</p></header>
+                <details className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <summary className="cursor-pointer list-none text-base font-extrabold text-brand-900">المستخدمون وعدادات الكهرباء</summary>
+                  <div className="mt-4"><UsersAndSettingsTab users={users} waterResidents={waterResidents} allMeters={allMeters} settings={settings} /></div>
+                </details>
+                <details className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <summary className="cursor-pointer list-none text-base font-extrabold text-brand-900">السكان وإعدادات المياه</summary>
+                  <div className="mt-4"><WaterResidentsAndSettingsTab residents={waterResidents} electricityUsers={users} settings={settings} /></div>
+                </details>
+                <DataToolsSettings />
+              </div>
+            ) : null}
+            {(activeTab === 'add-reading' || activeTab === 'cycles') && (
+              <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl bg-slate-200/70 p-1" role="group" aria-label="اختيار الخدمة">
+                <button type="button" aria-pressed={selectedService === 'electricity'} onClick={() => chooseService('electricity')} className={`flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm font-bold ${selectedService === 'electricity' ? 'bg-white text-brand-800 shadow-sm' : 'text-slate-600'}`}><Zap className="h-4 w-4" aria-hidden="true" /> الكهرباء</button>
+                <button type="button" aria-pressed={selectedService === 'water'} onClick={() => chooseService('water')} className={`flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm font-bold ${selectedService === 'water' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600'}`}><Droplets className="h-4 w-4" aria-hidden="true" /> المياه</button>
+              </div>
             )}
-
+            {selectedService === 'electricity' ? (
+          <>
             {activeTab === 'add-reading' && (
               <AddReadingTab
                 activeMainMeter={activeMainMeter}
                 subMeters={subMeters}
                 openCycle={openCycle}
+                readings={openCycleMainReadings}
                 users={users}
                 settings={settings}
                 preselectedUserId={preselectedUserId}
                 onReadingSaved={() => {}}
                 onGoToCycles={() => setActiveTab('cycles')}
                 onGoToSettings={() => setActiveTab('people')}
+                onGoToMeters={() => setActiveTab('settings')}
               />
             )}
 
@@ -224,36 +269,24 @@ export function App() {
                 settings={settings}
                 onOpenCycleClick={() => setOpenCycleModalOpen(true)}
                 onStartClosingWizard={() => setClosingWizardOpen(true)}
+                onAddForUser={(userId) => {
+                  chooseService('electricity');
+                  setPreselectedUserId(userId);
+                  setPreselectedResidentId(null);
+                  setActiveTab('add-reading');
+                }}
               />
             )}
 
-            {activeTab === 'settings' && (
-              <UsersAndSettingsTab
-                users={users}
-                waterResidents={waterResidents}
-                allMeters={allMeters}
-                settings={settings}
-              />
-            )}
           </>
-        ) : (
+            ) : (
           <>
-            {activeTab === 'dashboard' && (
-              <WaterDashboardTab
-                openCycle={openWaterCycle}
-                readings={openWaterReadings}
-                residents={waterResidents}
-                electricityCycles={meterCycles}
-                settings={settings}
-                onAddReadingClick={() => setActiveTab('add-reading')}
-                onOpenCycleClick={() => setWaterOpenCycleModalOpen(true)}
-              />
-            )}
-
             {activeTab === 'add-reading' && (
               <WaterAddReadingTab
                 openCycle={openWaterCycle}
+                readings={openWaterReadings}
                 residents={waterResidents}
+                preselectedResidentId={preselectedResidentId}
                 onGoToCycles={() => setActiveTab('cycles')}
                 onGoToSettings={() => setActiveTab('people')}
               />
@@ -275,21 +308,22 @@ export function App() {
               />
             )}
 
-            {activeTab === 'settings' && (
-              <WaterResidentsAndSettingsTab
-                residents={waterResidents}
-                electricityUsers={users}
-                settings={settings}
-              />
-            )}
+          </>
+        )}
           </>
         )}
       </main>
 
       <BottomNav
         activeTab={activeTab}
-        onChangeTab={setActiveTab}
-        pendingGapsCount={appSection === 'electricity' ? pendingGaps.length : 0}
+        onChangeTab={(tab) => {
+          if (tab === 'add-reading') {
+            setPreselectedUserId(null);
+            setPreselectedResidentId(null);
+          }
+          setActiveTab(tab);
+        }}
+        pendingGapsCount={pendingGaps.length}
       />
 
       <OpenCycleModal

@@ -9,6 +9,7 @@ import {
   executeCloseCycle,
   getReopenDraft,
 } from '../../db/closingEngine';
+import { updateSettings } from '../../db/settingsService';
 import { formatCurrency, formatKwh, toDateTimeLocalValue } from '../../utils/format';
 import {
   agorotToKwhTenths,
@@ -64,6 +65,10 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
     )
   );
   const [billAmountManual, setBillAmountManual] = useState(false);
+  const [kwhPriceStr, setKwhPriceStr] = useState(() =>
+    formatCurrency(cycle.kwh_price_agorot)
+  );
+  const [updateDefaultPrice, setUpdateDefaultPrice] = useState(false);
   const [discountKwhStr, setDiscountKwhStr] = useState('0.0');
   const [endDateStr, setEndDateStr] = useState(() => toDateTimeLocalValue());
 
@@ -87,6 +92,8 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
     );
     setDiscountKwhStr('0.0');
     setBillAmountManual(false);
+    setKwhPriceStr(formatCurrency(cycle.kwh_price_agorot));
+    setUpdateDefaultPrice(false);
     setUserLossAllocations({});
     setUserLossStrs({});
     setTransferSourceUserId(0);
@@ -95,6 +102,8 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
     setTransferMode('SHIFT_READINGS');
     setUserDiscountKwh({});
     setUserDiscountStrs({});
+    setUserServiceFeesAgorot({});
+    setUserServiceFeeStrs({});
     setUserSurchargesAgorot({});
     setUserSurchargeStrs({});
     setEndDateStr(toDateTimeLocalValue());
@@ -106,6 +115,9 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
         setBillPrevStr(formatKwh(draft.billPrevTenths));
         setBillCurrStr(formatKwh(draft.billCurrTenths));
         setBillAmountStr(formatCurrency(draft.billAmountAgorot));
+        if (draft.kwhPriceAgorot) {
+          setKwhPriceStr(formatCurrency(draft.kwhPriceAgorot));
+        }
         setBillAmountManual(true);
         setEndDateStr(toDateTimeLocalValue(draft.endDate));
 
@@ -132,6 +144,13 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
           if (v) discStrs[Number(uid)] = formatKwh(v);
         }
         setUserDiscountStrs(discStrs);
+
+        setUserServiceFeesAgorot(draft.userServiceFeesAgorot ?? {});
+        const svcStrs: Record<number, string> = {};
+        for (const [uid, v] of Object.entries(draft.userServiceFeesAgorot ?? {})) {
+          if (v) svcStrs[Number(uid)] = formatCurrency(v);
+        }
+        setUserServiceFeeStrs(svcStrs);
 
         setSurchargeMode(draft.surchargeMode ?? 'RECALCULATE_RATE');
         setUserSurchargesAgorot(draft.userSurchargesAgorot ?? {});
@@ -168,6 +187,8 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
   // Step 5 state (Financial Reconciliation)
   const [userDiscountKwh, setUserDiscountKwh] = useState<Record<number, number>>({});
   const [userDiscountStrs, setUserDiscountStrs] = useState<Record<number, string>>({});
+  const [userServiceFeesAgorot, setUserServiceFeesAgorot] = useState<Record<number, number>>({});
+  const [userServiceFeeStrs, setUserServiceFeeStrs] = useState<Record<number, string>>({});
   const [surchargeMode, setSurchargeMode] = useState<
     'RECALCULATE_RATE' | 'DISTRIBUTE_SURCHARGE'
   >('RECALCULATE_RATE');
@@ -177,6 +198,8 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const effectiveRateAgorot =
+    parseCurrencyToAgorot(kwhPriceStr) ?? cycle.kwh_price_agorot;
   const billPrevTenths = parseKwhToTenths(billPrevStr) ?? 0;
   const billCurrTenths = parseKwhToTenths(billCurrStr) ?? 0;
   const billKwhTenths = Math.max(0, billCurrTenths - billPrevTenths);
@@ -322,9 +345,9 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
       computeCycleFinancialDiff(
         billKwhTenths,
         billAmountAgorot,
-        cycle.kwh_price_agorot
+        effectiveRateAgorot
       ),
-    [billKwhTenths, billAmountAgorot, cycle.kwh_price_agorot]
+    [billKwhTenths, billAmountAgorot, effectiveRateAgorot]
   );
 
   const allocatedDiscountTenths = Object.values(userDiscountKwh).reduce(
@@ -450,6 +473,8 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
         billCurrTenths,
         billKwhTenths,
         billAmountAgorot,
+        kwhPriceAgorot: effectiveRateAgorot,
+        solarDiscountKwhTenths: parseKwhToTenths(discountKwhStr) ?? 0,
         endDate: new Date(endDateStr).toISOString(),
         gapAssignments,
         slotGapAssignments: slotGaps,
@@ -466,6 +491,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
               }
             : undefined,
         userDiscountKwh,
+        userServiceFeesAgorot,
         surchargeMode:
           financialDiff.surchargeAgorot > 0 ? surchargeMode : 'NONE',
         userSurchargesAgorot:
@@ -474,6 +500,9 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
             ? userSurchargesAgorot
             : undefined,
       });
+      if (updateDefaultPrice && effectiveRateAgorot > 0) {
+        await updateSettings({ default_kwh_price_agorot: effectiveRateAgorot }, false);
+      }
       onClosed();
       onClose();
     } catch (err) {
@@ -487,20 +516,40 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
     <Modal
       open={open}
       onClose={onClose}
-      title={`معالج إقفال الدورة — خطوة ${step} من 5`}
+      title="إقفال دورة الكهرباء"
       maxWidthClass="max-w-xl"
     >
       <div className="space-y-4">
-        {/* Progress Bar */}
-        <div className="grid grid-cols-5 gap-1.5">
-          {[1, 2, 3, 4, 5].map((s) => (
-            <div
-              key={s}
-              className={`h-1.5 rounded-full ${
-                s <= step ? 'bg-brand-700' : 'bg-slate-200'
-              }`}
-            />
-          ))}
+        <div className="space-y-2 rounded-2xl border border-brand-100 bg-brand-50/70 p-3.5" role="progressbar" aria-label="تقدم إقفال الدورة" aria-valuemin={1} aria-valuemax={5} aria-valuenow={step}>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-brand-800">الخطوة {step} من 5</p>
+              <p className="mt-0.5 text-sm font-extrabold text-brand-900">
+                {step === 1 ? 'فاتورة الكهرباء' : step === 2 ? (step2Phase === 'AUDIT' ? 'مراجعة الفاقد' : 'توزيع الفاقد') : step === 3 ? 'تحويل الاستهلاك' : step === 4 ? 'الخصومات' : 'المطابقة المالية'}
+              </p>
+            </div>
+            <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold tabular-nums text-brand-800">{Math.round((step / 5) * 100)}%</span>
+          </div>
+          <div className="grid grid-cols-5 gap-1.5" aria-hidden="true">
+            {[1, 2, 3, 4, 5].map((s) => (
+              <div key={s} className={`h-1.5 rounded-full ${s <= step ? 'bg-brand-700' : 'bg-slate-200'}`} />
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-xs sm:grid-cols-3">
+          <div className="col-span-2 min-w-0 sm:col-span-1">
+            <p className="text-[10px] font-semibold text-slate-500">الدورة</p>
+            <p className="truncate font-bold text-brand-900">{cycle.title}</p>
+          </div>
+          <div className="text-center sm:border-x sm:border-slate-100">
+            <p className="text-[10px] font-semibold text-slate-500">سحب الفاتورة</p>
+            <p className="font-extrabold tabular-nums text-brand-800">{formatKwh(billKwhTenths)} ك.و</p>
+          </div>
+          <div className="text-left">
+            <p className="text-[10px] font-semibold text-slate-500">قيمة الفاتورة</p>
+            <p className="font-extrabold tabular-nums text-brand-800">{formatCurrency(billAmountAgorot)} {settings.currency_symbol}</p>
+          </div>
         </div>
 
         {/* STEP 1: BILL & OVERFLOW */}
@@ -509,6 +558,35 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
             <h4 className="text-sm font-bold text-slate-900">
               1. بيانات فاتورة موزع الكهرباء وفحص القراءات المتأخرة
             </h4>
+
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:items-end">
+                <NumericInput
+                  label={`سعر الكيلو واط للدورة (${settings.currency_symbol})`}
+                  value={kwhPriceStr}
+                  maxDecimals={2}
+                  onChange={(val) => {
+                    setKwhPriceStr(val);
+                    const nextRate = parseCurrencyToAgorot(val) ?? 0;
+                    const discT = parseKwhToTenths(discountKwhStr) ?? 0;
+                    const netKwh = Math.max(0, billKwhTenths - discT);
+                    if (nextRate > 0) {
+                      setBillAmountStr(
+                        formatCurrency(computeAmountAgorot(netKwh, nextRate))
+                      );
+                    }
+                  }}
+                />
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={updateDefaultPrice}
+                    onChange={(e) => setUpdateDefaultPrice(e.target.checked)}
+                  />
+                  <span>تحديث السعر الافتراضي في الإعدادات</span>
+                </label>
+              </div>
+            </div>
 
             <div className="grid grid-cols-2 gap-3">
               <NumericInput
@@ -521,7 +599,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                     const c = parseKwhToTenths(billCurrStr) ?? 0;
                     setBillAmountStr(
                       formatCurrency(
-                        computeAmountAgorot(Math.max(0, c - p), cycle.kwh_price_agorot)
+                        computeAmountAgorot(Math.max(0, c - p), effectiveRateAgorot)
                       )
                     );
                   }
@@ -538,7 +616,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                     const c = parseKwhToTenths(val) ?? 0;
                     setBillAmountStr(
                       formatCurrency(
-                        computeAmountAgorot(Math.max(0, c - p), cycle.kwh_price_agorot)
+                        computeAmountAgorot(Math.max(0, c - p), effectiveRateAgorot)
                       )
                     );
                   }
@@ -548,7 +626,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
             </div>
 
             {billPrevTenths !== cycle.opening_reading_tenths && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+              <div className="rounded-xl border border-accent-200 bg-accent-50 p-3 text-xs font-semibold text-accent-900">
                 تنبيه: القراءة السابقة في الفاتورة ({formatKwh(billPrevTenths)}) تختلف عن
                 افتتاحية الدورة ({formatKwh(cycle.opening_reading_tenths)}).
               </div>
@@ -577,12 +655,12 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                     const ag = parseCurrencyToAgorot(val) ?? 0;
                     const expected = computeAmountAgorot(
                       billKwhTenths,
-                      cycle.kwh_price_agorot
+                      effectiveRateAgorot
                     );
                     if (ag < expected) {
                       setDiscountKwhStr(
                         formatKwh(
-                          agorotToKwhTenths(expected - ag, cycle.kwh_price_agorot)
+                          agorotToKwhTenths(expected - ag, effectiveRateAgorot)
                         )
                       );
                     } else {
@@ -593,7 +671,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                   placeholder="0.00"
                 />
                 <NumericInput
-                  label="خصم بالكيلو واط (ك.و)"
+                  label="خصم السولار (ك.و)"
                   value={discountKwhStr}
                   onChange={(val) => {
                     setBillAmountManual(true);
@@ -605,7 +683,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                     const netKwh = Math.max(0, billKwhTenths - discTenths);
                     setBillAmountStr(
                       formatCurrency(
-                        computeAmountAgorot(netKwh, cycle.kwh_price_agorot)
+                        computeAmountAgorot(netKwh, effectiveRateAgorot)
                       )
                     );
                   }}
@@ -620,7 +698,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                   </p>
                 )}
                 {billAmountStr !== '' && financialDiff.surchargeAgorot > 0 && (
-                  <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 tabular-nums">
+                  <p className="rounded-lg bg-accent-50 px-2.5 py-1.5 text-[11px] font-bold text-accent-900 tabular-nums">
                     زيادة عن المتوقع: +{formatCurrency(financialDiff.surchargeAgorot)}{' '}
                     {settings.currency_symbol}
                   </p>
@@ -676,7 +754,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                 className={`rounded-full px-3 py-1 text-xs font-bold tabular-nums ${
                   remainingLossToAllocateTenths === 0
                     ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-amber-100 text-amber-900'
+                    : 'bg-accent-100 text-accent-900'
                 }`}
               >
                 المتبقي للتوزيع: {formatKwh(remainingLossToAllocateTenths)} ك.و
@@ -701,7 +779,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                   </div>
                   <div>
                     <p className="text-slate-500">إجمالي الفارق</p>
-                    <p className="mt-0.5 font-bold tabular-nums text-amber-700">
+                    <p className="mt-0.5 font-bold tabular-nums text-accent-700">
                       {formatKwh(discrepancyReport.netLossTenths)} ك.و
                     </p>
                   </div>
@@ -758,19 +836,19 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                       return (
                         <div
                           key={item.key}
-                          className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 sm:flex-row sm:items-center sm:justify-between"
+                          className="flex flex-col gap-2 rounded-xl border border-accent-200 bg-accent-50 p-3 sm:flex-row sm:items-center sm:justify-between"
                         >
                           <div className="text-xs">
-                            <span className="inline-block rounded-md bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-950">
+                            <span className="inline-block rounded-md bg-accent-200/70 px-1.5 py-0.5 text-[10px] font-bold text-accent-950">
                               {kindLabel}
                             </span>
-                            <p className="mt-1 font-bold tabular-nums text-amber-950">
+                            <p className="mt-1 font-bold tabular-nums text-accent-950">
                               {formatKwh(item.amountTenths)} ك.و (من{' '}
                               {formatKwh(item.fromTenths)} ← إلى{' '}
                               {formatKwh(item.toTenths)})
                             </p>
                             {(prevU || nextU) && (
-                              <p className="text-[11px] text-amber-800">
+                              <p className="text-[11px] text-accent-800">
                                 {prevU ? `بعد: ${prevU}` : ''}
                                 {prevU && nextU ? ' • ' : ''}
                                 {nextU ? `قبل: ${nextU}` : ''}
@@ -794,7 +872,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                                 }));
                               }
                             }}
-                            className="min-h-[44px] rounded-xl border border-amber-300 bg-white px-2.5 text-xs font-semibold"
+                            className="min-h-[44px] rounded-xl border border-accent-300 bg-white px-2.5 text-xs font-semibold"
                           >
                             <option value="">تترك كفجوة (تُوزع لاحقاً)</option>
                             {users.map((u) => (
@@ -1136,7 +1214,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                     className={`rounded-full px-2.5 py-1 text-xs font-bold tabular-nums ${
                       remainingDiscountTenths === 0
                         ? 'bg-emerald-600 text-white'
-                        : 'bg-amber-100 text-amber-900'
+                        : 'bg-accent-100 text-accent-900'
                     }`}
                   >
                     المتبقي: {formatKwh(remainingDiscountTenths)} ك.و
@@ -1190,9 +1268,9 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
 
             {/* SURCHARGE MODE */}
             {financialDiff.surchargeAgorot > 0 && (
-              <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
-                <div className="flex items-start gap-2 text-xs font-bold text-amber-900">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+              <div className="space-y-3 rounded-xl border border-accent-200 bg-accent-50 p-3">
+                <div className="flex items-start gap-2 text-xs font-bold text-accent-900">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-accent-600" />
                   <span>
                     تنبيه: الفاتورة أعلى من المتوقع بمقدار{' '}
                     {formatCurrency(financialDiff.surchargeAgorot)}{' '}
@@ -1207,7 +1285,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                     className={`min-h-[44px] rounded-xl border px-2 text-xs font-bold ${
                       surchargeMode === 'RECALCULATE_RATE'
                         ? 'border-brand-700 bg-brand-700 text-white'
-                        : 'border-amber-300 bg-white text-amber-950'
+                        : 'border-accent-300 bg-white text-accent-950'
                     }`}
                   >
                     إعادة حساب سعر الكيلو للدورة
@@ -1221,7 +1299,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                     className={`min-h-[44px] rounded-xl border px-2 text-xs font-bold ${
                       surchargeMode === 'DISTRIBUTE_SURCHARGE'
                         ? 'border-brand-700 bg-brand-700 text-white'
-                        : 'border-amber-300 bg-white text-amber-950'
+                        : 'border-accent-300 bg-white text-accent-950'
                     }`}
                   >
                     توزيع الفارق المالي على المستخدمين
@@ -1230,7 +1308,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
 
                 {surchargeMode === 'DISTRIBUTE_SURCHARGE' && (
                   <div className="space-y-2">
-                    <p className="text-xs font-bold text-amber-900">
+                    <p className="text-xs font-bold text-accent-900">
                       المتبقي للتوزيع: {formatCurrency(remainingSurchargeAgorot)}{' '}
                       {settings.currency_symbol}
                     </p>
@@ -1268,6 +1346,63 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                 )}
               </div>
             )}
+
+            {/* EXTERNAL NEIGHBORS VARIABLE SERVICE FEES */}
+            {Array.from(effectiveUserKwh.keys()).some((uid) => {
+              const u = users.find((x) => x.id === uid);
+              return (
+                u &&
+                u.id !== settings.water_source_electricity_user_id &&
+                u.resident_category !== 'INTERNAL'
+              );
+            }) && (
+              <div className="space-y-2.5 rounded-xl border border-brand-200 bg-brand-50/50 p-3">
+                <div>
+                  <p className="text-xs font-bold text-brand-900">
+                    رسوم صندوق العمارة / الخدمات للخارجيين (اختياري)
+                  </p>
+                  <p className="text-[11px] text-slate-600">
+                    أضف أي مبلغ خدمات على الجيران الخارجيين في هذه الدورة (يظهر منفصلاً في فاتورتهم التفصيلية).
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  {Array.from(effectiveUserKwh.keys()).map((uid) => {
+                    const u = users.find((x) => x.id === uid);
+                    if (
+                      !u ||
+                      u.id === settings.water_source_electricity_user_id ||
+                      u.resident_category === 'INTERNAL'
+                    ) {
+                      return null;
+                    }
+                    const feeVal = userServiceFeesAgorot[uid] ?? 0;
+                    return (
+                      <div
+                        key={uid}
+                        className="flex items-center justify-between gap-2 rounded-xl bg-white p-2.5"
+                      >
+                        <span className="text-xs font-bold text-slate-900">{u.name}</span>
+                        <div className="w-32">
+                          <NumericInput
+                            maxDecimals={2}
+                            placeholder="0.00"
+                            value={
+                              userServiceFeeStrs[uid] ??
+                              (feeVal ? formatCurrency(feeVal) : '')
+                            }
+                            onChange={(str) => {
+                              setUserServiceFeeStrs((p) => ({ ...p, [uid]: str }));
+                              const ag = parseCurrencyToAgorot(str) ?? 0;
+                              setUserServiceFeesAgorot((p) => ({ ...p, [uid]: ag }));
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1278,7 +1413,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
         )}
 
         {/* Navigation Buttons */}
-        <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-3">
+        <div className="sticky bottom-0 z-20 -mx-4 flex items-center justify-between gap-2 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:-mx-6 sm:px-6">
           {step > 1 ? (
             <button
               type="button"
@@ -1321,7 +1456,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                 setError('');
                 setStep((s) => (s + 1) as 1 | 2 | 3 | 4 | 5);
               }}
-              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-brand-700 px-5 text-sm font-bold text-white hover:bg-brand-800"
+              className="flex min-h-[46px] items-center gap-1 rounded-xl bg-brand-700 px-5 text-sm font-bold text-white hover:bg-brand-800"
             >
               <span>
                 {step === 2 && step2Phase === 'AUDIT' && totalLossTenths - assignedGapsTenths > 0
@@ -1335,7 +1470,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
               type="button"
               disabled={submitting}
               onClick={handleConfirmClose}
-              className="flex min-h-[48px] items-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+              className="flex min-h-[48px] items-center gap-2 rounded-xl bg-accent-400 px-5 text-sm font-extrabold text-brand-900 shadow-sm hover:bg-accent-300 disabled:opacity-50"
             >
               <Lock className="h-4 w-4" />
               <span>{submitting ? 'جارٍ الإقفال...' : 'تأكيد وإقفال الدورة'}</span>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Modal } from '../common/Modal';
+import { LoadingState } from '../common/LoadingState';
 import { db } from '../../db/database';
 import { getCycleOrDateRangeReport, type UserCycleReportRow } from '../../db/reportService';
 import { formatCurrency, formatDateTimeAr, formatKwh } from '../../utils/format';
@@ -65,7 +66,7 @@ export const FinalCycleViewModal: React.FC<FinalCycleViewModalProps> = ({
       maxWidthClass="max-w-xl"
     >
       {loading ? (
-        <p className="py-6 text-center text-sm text-slate-500">جارٍ التحميل...</p>
+        <LoadingState label="جارٍ تجهيز النسخة النهائية للدورة…" />
       ) : (
         <div className="space-y-4 text-xs">
           {/* User Totals Summary */}

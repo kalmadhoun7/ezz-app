@@ -1,6 +1,6 @@
 import { db } from './database';
 import { computeAmountAgorot, roundShekelByThreshold } from '../utils/math';
-import { formatCurrency, formatDateAr, formatKwh } from '../utils/format';
+import { formatCurrencyCompact, formatDayMonthSlash, formatKwh } from '../utils/format';
 import type { Cycle, Reading, Settings, User } from '../types/models';
 
 export interface UserCycleReportRow {
@@ -10,6 +10,8 @@ export interface UserCycleReportRow {
   consumptionTenths: number;
   discountKwhTenths: number;
   surchargeAgorot: number;
+  serviceFeeAgorot: number;
+  grossAmountAgorot: number;
   netAmountAgorot: number;
   /** Cumulative balance across all closed cycles minus all payments */
   cumulativeBalanceAgorot: number;
@@ -32,6 +34,7 @@ export interface UserStatementRow {
   consumptionTenths: number;
   discountKwhTenths: number;
   surchargeAgorot: number;
+  serviceFeeAgorot: number;
   netAmountAgorot: number;
   cumulativeDueAfterCycleAgorot: number;
 }
@@ -83,7 +86,14 @@ export async function getCycleOrDateRangeReport(params: {
   // Aggregate per user for selected scope
   const agg = new Map<
     number,
-    { consumptionTenths: number; netAmountAgorot: number; discountTenths: number; surchargeAgorot: number }
+    {
+      consumptionTenths: number;
+      grossAmountAgorot: number;
+      netAmountAgorot: number;
+      discountTenths: number;
+      surchargeAgorot: number;
+      serviceFeeAgorot: number;
+    }
   >();
 
   // Group by user & cycle to apply cycle rate & adjustments accurately
@@ -105,32 +115,54 @@ export async function getCycleOrDateRangeReport(params: {
     const kwh = Math.max(0, rawKwh + (adj?.reallocation_kwh_tenths ?? 0));
     const disc = adj?.discount_kwh_tenths ?? 0;
     const sur = adj?.surcharge_agorot ?? 0;
+    const svc = adj?.service_fee_agorot ?? 0;
+    const roundAdj = adj?.rounding_adjustment_agorot ?? 0;
     const netKwh = Math.max(0, kwh - disc);
-    const rawAmount = computeAmountAgorot(netKwh, rate) + sur;
-    const amount = cyc?.status === 'CLOSED' ? roundShekelByThreshold(rawAmount) : rawAmount;
+    const grossAmount = computeAmountAgorot(kwh, rate) + sur + svc;
+    const rawAmount = computeAmountAgorot(netKwh, rate) + sur + svc;
+    const inclusive = cyc?.rounding_rule_version === 2;
+    const amount =
+      cyc?.status === 'CLOSED'
+        ? roundShekelByThreshold(rawAmount, inclusive) + roundAdj
+        : rawAmount;
 
     const prev = agg.get(uid) ?? {
       consumptionTenths: 0,
+      grossAmountAgorot: 0,
       netAmountAgorot: 0,
       discountTenths: 0,
       surchargeAgorot: 0,
+      serviceFeeAgorot: 0,
     };
     prev.consumptionTenths += kwh;
+    prev.grossAmountAgorot += grossAmount;
     prev.netAmountAgorot += amount;
     prev.discountTenths += disc;
     prev.surchargeAgorot += sur;
+    prev.serviceFeeAgorot += svc;
     agg.set(uid, prev);
   }
 
   // Also include users who had an adjustment in the selected cycle even if 0 readings
   if (params.cycleId !== undefined) {
+    const cyc = cycleMap.get(params.cycleId);
+    const inclusive = cyc?.rounding_rule_version === 2;
     for (const adj of adjustments) {
       if (adj.cycle_id === params.cycleId && !agg.has(adj.user_id)) {
+        const svc = adj.service_fee_agorot ?? 0;
+        const roundAdj = adj.rounding_adjustment_agorot ?? 0;
+        const rawAmt = adj.surcharge_agorot + svc;
+        const netAmt =
+          cyc?.status === 'CLOSED'
+            ? roundShekelByThreshold(rawAmt, inclusive) + roundAdj
+            : rawAmt;
         agg.set(adj.user_id, {
           consumptionTenths: 0,
-          netAmountAgorot: adj.surcharge_agorot,
+          grossAmountAgorot: rawAmt,
+          netAmountAgorot: netAmt,
           discountTenths: adj.discount_kwh_tenths,
           surchargeAgorot: adj.surcharge_agorot,
+          serviceFeeAgorot: svc,
         });
       }
     }
@@ -158,10 +190,15 @@ export async function getCycleOrDateRangeReport(params: {
       const kwh = Math.max(0, rawKwh + (adj?.reallocation_kwh_tenths ?? 0));
       const disc = adj?.discount_kwh_tenths ?? 0;
       const sur = adj?.surcharge_agorot ?? 0;
+      const svc = adj?.service_fee_agorot ?? 0;
+      const roundAdj = adj?.rounding_adjustment_agorot ?? 0;
       const netKwh = Math.max(0, kwh - disc);
-      const rounded = roundShekelByThreshold(
-        computeAmountAgorot(netKwh, cyc.kwh_price_agorot) + sur
-      );
+      const inclusive = cyc.rounding_rule_version === 2;
+      const rounded =
+        roundShekelByThreshold(
+          computeAmountAgorot(netKwh, cyc.kwh_price_agorot) + sur + svc,
+          inclusive
+        ) + roundAdj;
       closedDueByUser.set(uid, (closedDueByUser.get(uid) ?? 0) + rounded);
     }
   }
@@ -183,6 +220,8 @@ export async function getCycleOrDateRangeReport(params: {
       consumptionTenths: data.consumptionTenths,
       discountKwhTenths: data.discountTenths,
       surchargeAgorot: data.surchargeAgorot,
+      serviceFeeAgorot: data.serviceFeeAgorot,
+      grossAmountAgorot: data.grossAmountAgorot,
       netAmountAgorot: data.netAmountAgorot,
       cumulativeBalanceAgorot: cumBalance,
     });
@@ -276,12 +315,19 @@ export async function getUserFullStatement(userId: number): Promise<{
     const kwh = Math.max(0, rawKwh + (adj?.reallocation_kwh_tenths ?? 0));
     const disc = adj?.discount_kwh_tenths ?? 0;
     const sur = adj?.surcharge_agorot ?? 0;
+    const svc = adj?.service_fee_agorot ?? 0;
+    const roundAdj = adj?.rounding_adjustment_agorot ?? 0;
 
-    if (kwh === 0 && disc === 0 && sur === 0) continue;
+    if (kwh === 0 && disc === 0 && sur === 0 && svc === 0) continue;
 
     const netKwh = Math.max(0, kwh - disc);
-    const rawNetAmount = computeAmountAgorot(netKwh, c.kwh_price_agorot) + sur;
-    const netAmount = c.status === 'CLOSED' ? roundShekelByThreshold(rawNetAmount) : rawNetAmount;
+    const rawNetAmount =
+      computeAmountAgorot(netKwh, c.kwh_price_agorot) + sur + svc;
+    const inclusive = c.rounding_rule_version === 2;
+    const netAmount =
+      c.status === 'CLOSED'
+        ? roundShekelByThreshold(rawNetAmount, inclusive) + roundAdj
+        : rawNetAmount;
     if (c.status === 'CLOSED') {
       runningDue += netAmount;
     }
@@ -296,6 +342,7 @@ export async function getUserFullStatement(userId: number): Promise<{
       consumptionTenths: kwh,
       discountKwhTenths: disc,
       surchargeAgorot: sur,
+      serviceFeeAgorot: svc,
       netAmountAgorot: netAmount,
       cumulativeDueAfterCycleAgorot: runningDue,
     });
@@ -307,51 +354,72 @@ export async function getUserFullStatement(userId: number): Promise<{
   return { user, rows, totalPaidAgorot, finalBalanceAgorot };
 }
 
+export interface ElectricitySmsOptions {
+  showConsumption?: boolean;
+  showDiscount?: boolean;
+  showServiceFee?: boolean;
+  showPreviousBalance?: boolean;
+}
+
 /**
- * Builds a clean WhatsApp/Share message (Compact or Detailed + optional discount toggle).
- * Never mentions "فاقد".
+ * Builds an ultra-compact SMS-friendly invoice message.
+ * - Omits zero-value lines
+ * - Uses end date DD/MM without year, "ش" instead of "شيكل", no parentheses
  */
 export function buildInvoiceMessage(params: {
   row: UserCycleReportRow;
   cycleTitle: string;
   startDate: string;
   endDate: string | null;
+  kwhPriceAgorot?: number;
   isCycleClosed?: boolean;
   settings: Settings;
-  mode: 'COMPACT' | 'DETAILED';
-  showDiscount: boolean;
+  mode?: 'COMPACT' | 'DETAILED';
+  showDiscount?: boolean;
+  options?: ElectricitySmsOptions;
 }): string {
   const {
     row,
-    cycleTitle,
     startDate,
     endDate,
+    kwhPriceAgorot = 0,
     isCycleClosed = true,
-    settings,
     mode,
-    showDiscount,
+    options,
   } = params;
-  const cur = settings.currency_symbol;
-  const titleHasDate = /\d{1,2}\/\d{1,2}\/\d{4}/.test(cycleTitle);
-  const period = endDate
-    ? `${formatDateAr(startDate)} - ${formatDateAr(endDate)}`
-    : `من ${formatDateAr(startDate)}`;
 
-  const lines: string[] = [
-    `فاتورة الكهرباء — ${row.userName}`,
-    titleHasDate ? cycleTitle : `${cycleTitle} (${period})`,
-  ];
+  const showConsumption = options?.showConsumption ?? (mode === 'DETAILED');
+  const showDiscount = options?.showDiscount ?? params.showDiscount ?? false;
+  const showServiceFee = options?.showServiceFee ?? true;
+  const showPreviousBalance = options?.showPreviousBalance ?? (mode === 'DETAILED');
 
-  if (mode === 'DETAILED') {
-    lines.push(`كمية السحب: ${formatKwh(row.consumptionTenths)} ك.و`);
-    if (showDiscount && row.discountKwhTenths > 0) {
-      lines.push(`خصم مطبق: ${formatKwh(row.discountKwhTenths)} ك.و`);
-    }
+  const dateLabel = endDate
+    ? formatDayMonthSlash(endDate)
+    : formatDayMonthSlash(startDate);
+
+  const lines: string[] = [row.userName, `دورة ${dateLabel}`];
+
+  if (showConsumption && row.consumptionTenths > 0) {
+    const elecCost = kwhPriceAgorot
+      ? ` ${formatCurrencyCompact(computeAmountAgorot(row.consumptionTenths, kwhPriceAgorot))} ش`
+      : '';
+    lines.push(`الكهرباء: ${formatKwh(row.consumptionTenths)} ك.و${elecCost}`);
   }
 
-  lines.push(`المستحق للدورة: ${formatCurrency(row.netAmountAgorot)} ${cur}`);
+  if (showServiceFee && row.serviceFeeAgorot > 0) {
+    lines.push(`صندوق العمارة: ${formatCurrencyCompact(row.serviceFeeAgorot)} ش`);
+  }
 
-  if (mode === 'DETAILED') {
+  if (showDiscount && row.discountKwhTenths > 0) {
+    const discMoney = kwhPriceAgorot
+      ? ` -${formatCurrencyCompact(computeAmountAgorot(row.discountKwhTenths, kwhPriceAgorot))} ش`
+      : ` -${formatKwh(row.discountKwhTenths)} ك.و`;
+    lines.push(`خصم:${discMoney}`);
+  }
+
+  lines.push(`المستحق: ${formatCurrencyCompact(row.netAmountAgorot)} ش`);
+
+  if (showPreviousBalance) {
     const prevCarry = isCycleClosed
       ? row.cumulativeBalanceAgorot - row.netAmountAgorot
       : row.cumulativeBalanceAgorot;
@@ -360,10 +428,10 @@ export function buildInvoiceMessage(params: {
     if (prevCarry !== 0) {
       lines.push(
         prevCarry > 0
-          ? `مبلغ سابق مرحّل: ${formatCurrency(prevCarry)} ${cur}`
-          : `رصيد دائن سابق: ${formatCurrency(Math.abs(prevCarry))} ${cur}`
+          ? `رصيد سابق: ${formatCurrencyCompact(prevCarry)} ش`
+          : `رصيد دائن: ${formatCurrencyCompact(Math.abs(prevCarry))} ش`
       );
-      lines.push(`الإجمالي المطلوب: ${formatCurrency(totalDue)} ${cur}`);
+      lines.push(`الإجمالي: ${formatCurrencyCompact(totalDue)} ش`);
     }
   }
 

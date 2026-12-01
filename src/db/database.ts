@@ -5,6 +5,7 @@ import type {
   Cycle,
   CycleSnapshot,
   CycleUserAdjustment,
+  FundTransaction,
   Meter,
   Payment,
   PendingGap,
@@ -36,6 +37,9 @@ export class SmlDatabase extends Dexie {
   water_cycle_adjustments!: EntityTable<WaterCycleResidentAdjustment, 'id'>;
   water_payments!: EntityTable<WaterPayment, 'id'>;
 
+  // Building fund ledger
+  fund_transactions!: EntityTable<FundTransaction, 'id'>;
+
   constructor() {
     super('SharedMeterLedgerDB');
     this.version(1).stores({
@@ -66,6 +70,45 @@ export class SmlDatabase extends Dexie {
       water_cycle_adjustments: '++id, water_cycle_id, resident_id, [water_cycle_id+resident_id]',
       water_payments: '++id, resident_id, water_cycle_id, payment_date',
     });
+
+    this.version(3)
+      .stores({
+        settings: 'id',
+        meters: '++id, type, parent_meter_id, default_user_id, is_active',
+        users: '++id, &name, resident_category, is_active',
+        cycles: '++id, meter_id, status, start_date',
+        readings: '++id, cycle_id, meter_id, user_id, recorded_at, linked_sub_reading_id, sequence_order',
+        pending_gaps: '++id, cycle_id, meter_id, status, detected_at',
+        cycle_user_adjustments: '++id, cycle_id, user_id, [cycle_id+user_id]',
+        payments: '++id, user_id, cycle_id, payment_date',
+        cycle_snapshots: '++id, cycle_id, snapshot_type',
+        water_residents: '++id, &name, linked_electricity_user_id, is_active',
+        water_cycles: '++id, status, linked_electricity_cycle_id, start_date',
+        water_readings: '++id, water_cycle_id, resident_id, [water_cycle_id+resident_id], recorded_at',
+        water_cycle_adjustments: '++id, water_cycle_id, resident_id, [water_cycle_id+resident_id]',
+        water_payments: '++id, resident_id, water_cycle_id, payment_date',
+        fund_transactions: '++id, type, category, transaction_date, linked_payment_id, linked_cycle_id',
+      })
+      .upgrade(async (tx) => {
+        const residents = await tx.table('water_residents').toArray();
+        const internalUserIds = new Set<number>(
+          residents
+            .map((r: WaterResident) => r.linked_electricity_user_id)
+            .filter((id: number | null): id is number => id !== null)
+        );
+        const settings = (await tx.table('settings').get(1)) as Settings | undefined;
+        const sourceId = settings?.water_source_electricity_user_id;
+
+        const users = (await tx.table('users').toArray()) as User[];
+        for (const u of users) {
+          if (u.id === undefined || u.resident_category) continue;
+          const cat =
+            internalUserIds.has(u.id) || u.id === sourceId || u.name === 'عمارة الحرمين'
+              ? 'INTERNAL'
+              : 'EXTERNAL';
+          await tx.table('users').update(u.id, { resident_category: cat });
+        }
+      });
   }
 }
 

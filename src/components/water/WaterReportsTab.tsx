@@ -50,13 +50,37 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
   settings,
 }) => {
   const [reportTab, setReportTab] = useState<'cycle' | 'statement'>('cycle');
-  const [selectedCycleId, setSelectedCycleId] = useState<number>(cycles[0]?.id ?? 0);
-  const [invoiceMode, setInvoiceMode] = useState<'COMPACT' | 'DETAILED'>(
-    settings.default_invoice_mode
+  const [selectedCycleId, setSelectedCycleId] = useState<number>(
+    () => cycles.find((c) => c.status === 'CLOSED')?.id ?? cycles[0]?.id ?? 0
   );
-  const [showDiscount, setShowDiscount] = useState(settings.show_discount_by_default);
-  const [showReadings, setShowReadings] = useState(false);
-  const [showExternalElec, setShowExternalElec] = useState(false);
+  const [cols, setCols] = useState(() => {
+    try {
+      const saved = localStorage.getItem('sml_water_report_cols_v1');
+      if (saved) return JSON.parse(saved);
+    } catch { /* ignore */ }
+    return {
+      showReadings: false,
+      showConsumption: true,
+      showUnitPrice: false,
+      showWaterCost: settings.default_invoice_mode === 'DETAILED',
+      showExternalElec: settings.default_invoice_mode === 'DETAILED',
+      showFundFee: true,
+      showDiscount: settings.show_discount_by_default,
+      showPreviousBalance: settings.default_invoice_mode === 'DETAILED',
+      showCycleSummary: false,
+    };
+  });
+  const toggleCol = (key: keyof typeof cols) => {
+    setCols((prev: typeof cols) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try { localStorage.setItem('sml_water_report_cols_v1', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const [stmtShowPayments, setStmtShowPayments] = useState(true);
+  const [stmtShowNotes, setStmtShowNotes] = useState(true);
+  const [stmtFromDate, setStmtFromDate] = useState('');
+  const [stmtToDate, setStmtToDate] = useState('');
   const [rows, setRows] = useState<WaterCycleReportRow[]>([]);
   const [activeCycle, setActiveCycle] = useState<WaterCycle | undefined>();
   const [copiedId, setCopiedId] = useState<number | null>(null);
@@ -95,7 +119,9 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
 
   useEffect(() => {
     if (cycles.length > 0 && !cycles.some((c) => c.id === selectedCycleId)) {
-      setSelectedCycleId(cycles[0].id!);
+      setSelectedCycleId(
+        cycles.find((c) => c.status === 'CLOSED')?.id ?? cycles[0].id!
+      );
     }
   }, [cycles, selectedCycleId]);
 
@@ -107,83 +133,88 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
     });
   }, [selectedCycleId]);
 
-  const isDetailed = invoiceMode === 'DETAILED';
-  const includeExternalElec = isDetailed || showExternalElec;
-
   const getMsg = (row: WaterCycleReportRow) => {
     if (!activeCycle) return '';
     return buildWaterInvoiceMessage({
       row,
       cycle: activeCycle,
       settings,
-      mode: invoiceMode,
-      showDiscount,
-      showReadings,
-      showExternalElec,
+      options: {
+        showReadings: cols.showReadings,
+        showConsumption: cols.showConsumption,
+        showExternalElec: cols.showExternalElec,
+        showFundFee: cols.showFundFee,
+        showDiscount: cols.showDiscount,
+        showPreviousBalance: cols.showPreviousBalance,
+      },
     });
   };
 
   const buildTable = () => {
     const headers = [
       'الساكن',
-      ...(showReadings ? ['القراءة السابقة (كوب)', 'القراءة الحالية (كوب)'] : []),
-      'المياه (كوب)',
-      ...(isDetailed ? [`تكلفة المياه (${settings.currency_symbol})`] : []),
-      ...(includeExternalElec
+      ...(cols.showReadings ? ['القراءة السابقة (كوب)', 'القراءة الحالية (كوب)'] : []),
+      ...(cols.showConsumption ? ['المياه (كوب)'] : []),
+      ...(cols.showWaterCost ? [`تكلفة المياه (${settings.currency_symbol})`] : []),
+      ...(cols.showExternalElec
         ? ['الكهرباء (ك.و)', `تكلفة الكهرباء (${settings.currency_symbol})`]
         : []),
-      ...(isDetailed && showDiscount ? [`الخصم (${settings.currency_symbol})`] : []),
+      ...(cols.showFundFee ? [`صندوق العمارة (${settings.currency_symbol})`] : []),
+      ...(cols.showDiscount ? [`الخصم (${settings.currency_symbol})`] : []),
       `المستحق (${settings.currency_symbol})`,
-      ...(isDetailed ? [`الرصيد الموحد (${settings.currency_symbol})`] : []),
+      ...(cols.showPreviousBalance ? [`الرصيد الموحد (${settings.currency_symbol})`] : []),
     ];
 
     const dataRows = rows.map((r) => [
       r.residentName,
-      ...(showReadings
+      ...(cols.showReadings
         ? [
             formatWaterCups(r.prevReadingThousandths),
             formatWaterCups(r.currReadingThousandths),
           ]
         : []),
-      formatWaterCups(r.cupsThousandths),
-      ...(isDetailed ? [formatCurrency(r.waterAmountAgorot)] : []),
-      ...(includeExternalElec
+      ...(cols.showConsumption ? [formatWaterCups(r.cupsThousandths)] : []),
+      ...(cols.showWaterCost ? [formatCurrency(r.waterAmountAgorot)] : []),
+      ...(cols.showExternalElec
         ? [formatKwh(r.electricityKwhTenths), formatCurrency(r.electricityAmountAgorot)]
         : []),
-      ...(isDetailed && showDiscount ? [formatCurrency(r.discountAgorot)] : []),
+      ...(cols.showFundFee ? [formatCurrency(r.fundFeeAgorot)] : []),
+      ...(cols.showDiscount ? [formatCurrency(r.discountAgorot)] : []),
       formatCurrency(r.finalNetAmountAgorot),
-      ...(isDetailed ? [formatCurrency(r.cumulativeBalanceAgorot)] : []),
+      ...(cols.showPreviousBalance ? [formatCurrency(r.cumulativeBalanceAgorot)] : []),
     ]);
 
     const sumCups = rows.reduce((s, r) => s + r.cupsThousandths, 0);
     const sumWater = rows.reduce((s, r) => s + r.waterAmountAgorot, 0);
     const sumKwh = rows.reduce((s, r) => s + r.electricityKwhTenths, 0);
     const sumElec = rows.reduce((s, r) => s + r.electricityAmountAgorot, 0);
+    const sumFund = rows.reduce((s, r) => s + r.fundFeeAgorot, 0);
     const sumDisc = rows.reduce((s, r) => s + r.discountAgorot, 0);
     const sumNet = rows.reduce((s, r) => s + r.finalNetAmountAgorot, 0);
     const sumBal = rows.reduce((s, r) => s + r.cumulativeBalanceAgorot, 0);
 
     const totalsRow = [
       'المجموع',
-      ...(showReadings ? ['—', '—'] : []),
-      formatWaterCups(sumCups),
-      ...(isDetailed ? [formatCurrency(sumWater)] : []),
-      ...(includeExternalElec ? [formatKwh(sumKwh), formatCurrency(sumElec)] : []),
-      ...(isDetailed && showDiscount ? [formatCurrency(sumDisc)] : []),
+      ...(cols.showReadings ? ['—', '—'] : []),
+      ...(cols.showConsumption ? [formatWaterCups(sumCups)] : []),
+      ...(cols.showWaterCost ? [formatCurrency(sumWater)] : []),
+      ...(cols.showExternalElec ? [formatKwh(sumKwh), formatCurrency(sumElec)] : []),
+      ...(cols.showFundFee ? [formatCurrency(sumFund)] : []),
+      ...(cols.showDiscount ? [formatCurrency(sumDisc)] : []),
       formatCurrency(sumNet),
-      ...(isDetailed ? [formatCurrency(sumBal)] : []),
+      ...(cols.showPreviousBalance ? [formatCurrency(sumBal)] : []),
     ];
 
-    return { headers, dataRows, totalsRow, sumCups, sumNet };
+    return { headers, dataRows, totalsRow, sumCups, sumNet, sumFund };
   };
 
   const handleExportPdf = () => {
-    const { headers, dataRows, totalsRow, sumCups, sumNet } = buildTable();
+    const { headers, dataRows, totalsRow, sumCups, sumNet, sumFund } = buildTable();
     exportHtmlPdfReport({
       topTitle: 'تقرير مالي - عمارة الحرمين',
       title: `تقرير ${activeCycle?.title ?? 'دورة المياه'}`,
       meta: [
-        ...(activeCycle && isDetailed
+        ...(activeCycle && cols.showUnitPrice
           ? [
               {
                 label: 'سعر الكوب',
@@ -191,7 +222,20 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
                   settings.currency_symbol
                 }`,
               },
-              { label: 'إجمالي الأكواب', value: `${formatWaterCups(sumCups)} كوب` },
+            ]
+          : []),
+        ...(cols.showConsumption
+          ? [{ label: 'إجمالي الأكواب', value: `${formatWaterCups(sumCups)} كوب` }]
+          : []),
+        ...(cols.showFundFee && sumFund > 0
+          ? [{ label: 'إجمالي صندوق العمارة', value: `${formatCurrency(sumFund)} ${settings.currency_symbol}` }]
+          : []),
+        ...(activeCycle && cols.showCycleSummary
+          ? [
+              {
+                label: 'فاتورة العمارة المطلوبة',
+                value: `${formatCurrency(activeCycle.total_required_bill_agorot ?? activeCycle.building_net_bill_agorot ?? 0)} ${settings.currency_symbol}`,
+              },
             ]
           : []),
         {
@@ -224,12 +268,14 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-brand-secondary-100/80 p-1.5">
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-brand-secondary-200 bg-white p-1.5 shadow-2xs">
         <button
           type="button"
           onClick={() => setReportTab('cycle')}
-          className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
-            reportTab === 'cycle' ? 'bg-white text-brand-secondary-800 shadow-xs' : 'text-slate-600'
+          className={`min-h-[42px] rounded-xl text-xs font-bold transition ${
+            reportTab === 'cycle'
+              ? 'bg-brand-secondary-700 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-brand-secondary-50'
           }`}
         >
           تقرير الدورة
@@ -237,10 +283,10 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
         <button
           type="button"
           onClick={() => setReportTab('statement')}
-          className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
+          className={`min-h-[42px] rounded-xl text-xs font-bold transition ${
             reportTab === 'statement'
-              ? 'bg-white text-brand-secondary-800 shadow-xs'
-              : 'text-slate-600'
+              ? 'bg-brand-secondary-700 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-brand-secondary-50'
           }`}
         >
           كشف حساب والدفعات
@@ -249,76 +295,82 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
 
       {reportTab === 'cycle' && (
         <>
-          {/* Mode toggle */}
-      <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold text-slate-700">نمط الفاتورة:</span>
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              onClick={() => setInvoiceMode('COMPACT')}
-              className={`min-h-[38px] rounded-lg px-3 text-xs font-bold ${
-                invoiceMode === 'COMPACT'
-                  ? 'bg-brand-secondary-700 text-white'
-                  : 'bg-slate-100 text-slate-700'
-              }`}
-            >
-              مختصر (الأكواب والمبلغ)
-            </button>
-            <button
-              type="button"
-              onClick={() => setInvoiceMode('DETAILED')}
-              className={`min-h-[38px] rounded-lg px-3 text-xs font-bold ${
-                invoiceMode === 'DETAILED'
-                  ? 'bg-brand-secondary-700 text-white'
-                  : 'bg-slate-100 text-slate-700'
-              }`}
-            >
-              تفصيلي
-            </button>
+          {/* Flexible Checkboxes */}
+          <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-700">تخصيص تفاصيل التقرير والنسخ:</span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = {
+                      showReadings: true,
+                      showConsumption: true,
+                      showUnitPrice: true,
+                      showWaterCost: true,
+                      showExternalElec: true,
+                      showFundFee: true,
+                      showDiscount: true,
+                      showPreviousBalance: true,
+                      showCycleSummary: true,
+                    };
+                    setCols(next);
+                    try { localStorage.setItem('sml_water_report_cols_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                  }}
+                  className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700"
+                >
+                  تحديد الكل
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = {
+                      showReadings: false,
+                      showConsumption: true,
+                      showUnitPrice: false,
+                      showWaterCost: false,
+                      showExternalElec: true,
+                      showFundFee: true,
+                      showDiscount: false,
+                      showPreviousBalance: false,
+                      showCycleSummary: false,
+                    };
+                    setCols(next);
+                    try { localStorage.setItem('sml_water_report_cols_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                  }}
+                  className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700"
+                >
+                  مختصر
+                </button>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {[
+                { key: 'showReadings', label: 'القراءة السابقة والحالية' },
+                { key: 'showConsumption', label: 'كمية الاستهلاك (كوب)' },
+                { key: 'showUnitPrice', label: 'سعر الكوب' },
+                { key: 'showWaterCost', label: 'تكلفة المياه' },
+                { key: 'showExternalElec', label: 'الكهرباء الخارجية' },
+                { key: 'showFundFee', label: 'صندوق العمارة' },
+                { key: 'showDiscount', label: 'الخصم' },
+                { key: 'showPreviousBalance', label: 'الرصيد التراكمي' },
+                { key: 'showCycleSummary', label: 'ملخص مطابقة الدورة' },
+              ].map((item) => (
+                <label
+                  key={item.key}
+                  className="flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2 text-xs font-semibold text-slate-700 transition has-[:checked]:border-brand-secondary-600 has-[:checked]:bg-brand-secondary-50 has-[:checked]:text-brand-secondary-900"
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(cols[item.key as keyof typeof cols])}
+                    onChange={() => toggleCol(item.key as keyof typeof cols)}
+                    className="accent-brand-secondary-700"
+                  />
+                  <span>{item.label}</span>
+                </label>
+              ))}
+            </div>
           </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-4">
-          <button
-            type="button"
-            onClick={() => setShowReadings((v) => !v)}
-            className={`min-h-[36px] rounded-lg border px-3 text-xs font-bold transition ${
-              showReadings
-                ? 'border-brand-secondary-700 bg-brand-secondary-50 text-brand-secondary-900'
-                : 'border-slate-200 bg-slate-50 text-slate-700'
-            }`}
-          >
-            {showReadings
-              ? '✓ إظهار القراءة السابقة والحالية'
-              : 'إظهار القراءة السابقة والحالية'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowExternalElec((v) => !v)}
-            className={`min-h-[36px] rounded-lg border px-3 text-xs font-bold transition ${
-              showExternalElec
-                ? 'border-brand-700 bg-brand-50 text-brand-900'
-                : 'border-slate-200 bg-slate-50 text-slate-700'
-            }`}
-          >
-            {showExternalElec
-              ? '✓ إظهار الكيلوات الخارجية للسكان'
-              : 'إظهار الكيلوات الخارجية للسكان'}
-          </button>
-
-          {isDetailed && (
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-              <input
-                type="checkbox"
-                checked={showDiscount}
-                onChange={(e) => setShowDiscount(e.target.checked)}
-              />
-              <span>إظهار تفاصيل الخصم</span>
-            </label>
-          )}
-        </div>
-      </div>
 
       <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5">
         <select
@@ -378,43 +430,42 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
                     <h4 className="text-sm font-bold text-slate-900">
                       {row.residentName}
                     </h4>
-                    {showReadings && (
+                    {cols.showReadings && row.cupsThousandths > 0 && (
                       <p className="text-[11px] font-semibold tabular-nums text-slate-500">
                         القراءة: {formatWaterCups(row.prevReadingThousandths)} ←{' '}
                         {formatWaterCups(row.currReadingThousandths)}
                       </p>
                     )}
-                    {isDetailed ? (
-                      <p className="text-[11px] font-semibold tabular-nums text-slate-600">
-                        مياه: {formatWaterCups(row.cupsThousandths)} كوب (
-                        {formatCurrency(row.waterAmountAgorot)} {settings.currency_symbol})
-                        {row.electricityAmountAgorot > 0
-                          ? ` • كهرباء: ${formatKwh(row.electricityKwhTenths)} ك.و (${formatCurrency(
-                              row.electricityAmountAgorot
-                            )} ${settings.currency_symbol})`
-                          : ''}
-                      </p>
-                    ) : (
-                      <p className="text-[11px] font-semibold tabular-nums text-brand-secondary-700">
-                        {formatWaterCups(row.cupsThousandths)} كوب
-                        {showExternalElec && row.electricityAmountAgorot > 0
-                          ? ` • كهرباء: ${formatKwh(row.electricityKwhTenths)} ك.و (${formatCurrency(
-                              row.electricityAmountAgorot
-                            )} ${settings.currency_symbol})`
-                          : ''}
-                      </p>
-                    )}
+                    <p className="text-[11px] font-semibold tabular-nums text-slate-600">
+                      {cols.showConsumption && row.cupsThousandths > 0
+                        ? `مياه: ${formatWaterCups(row.cupsThousandths)} كوب`
+                        : ''}
+                      {cols.showWaterCost && row.waterAmountAgorot > 0
+                        ? ` (${formatCurrency(row.waterAmountAgorot)} ${settings.currency_symbol})`
+                        : ''}
+                      {cols.showExternalElec && row.electricityAmountAgorot > 0
+                        ? ` • كهرباء: ${formatKwh(row.electricityKwhTenths)} ك.و (${formatCurrency(
+                            row.electricityAmountAgorot
+                          )} ${settings.currency_symbol})`
+                        : ''}
+                      {cols.showFundFee && row.fundFeeAgorot > 0
+                        ? ` • صندوق: ${formatCurrency(row.fundFeeAgorot)} ${settings.currency_symbol}`
+                        : ''}
+                      {cols.showDiscount && row.discountAgorot > 0
+                        ? ` • خصم: -${formatCurrency(row.discountAgorot)} ${settings.currency_symbol}`
+                        : ''}
+                    </p>
                   </div>
                   <div className="text-left tabular-nums">
                     <p className="text-sm font-bold text-brand-secondary-800">
                       {formatCurrency(row.finalNetAmountAgorot)} {settings.currency_symbol}
                     </p>
-                    {isDetailed && (
+                    {cols.showPreviousBalance && (
                       <p
                         className={`text-[11px] font-bold ${
                           row.cumulativeBalanceAgorot > 0
                             ? 'text-rose-600'
-                            : 'text-emerald-600'
+                            : 'text-brand-secondary-800'
                         }`}
                       >
                         الرصيد: {formatCurrency(row.cumulativeBalanceAgorot)}{' '}
@@ -430,7 +481,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
                       href={waUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"
+                      className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3 text-xs font-bold text-white hover:bg-brand-800"
                     >
                       <MessageCircle className="h-4 w-4" />
                       <span>إرسال واتساب</span>
@@ -448,7 +499,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
                       >
                         {copiedId === row.residentId ? (
                           <>
-                            <Check className="h-4 w-4 text-emerald-600" />
+                            <Check className="h-4 w-4 text-brand-secondary-700" />
                             <span>تم النسخ</span>
                           </>
                         ) : (
@@ -489,11 +540,11 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
 
       {reportTab === 'statement' && (
         <div className="space-y-3">
-          <div className="flex gap-2 rounded-2xl border border-slate-200 bg-white p-3.5">
+          <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
             <select
               value={statementResidentId}
               onChange={(e) => setStatementResidentId(Number(e.target.value))}
-              className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold"
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold text-brand-900"
             >
               {residents.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -501,72 +552,117 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              onClick={() => {
-                setAddPayOpen(true);
-                setEditPayAmtStr('');
-                setEditPayDateStr(toDateTimeLocalValue());
-                setEditPayNotes('');
-                setPayEditErr('');
-              }}
-              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-brand-secondary-700 px-3 text-xs font-bold text-white hover:bg-brand-secondary-800"
-            >
-              <span>+ تسجيل دفعة</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const resName =
-                  residents.find((r) => r.id === statementResidentId)?.name ?? 'ساكن';
-                exportHtmlPdfReport({
-                  topTitle: 'تقرير مالي - عمارة الحرمين',
-                  title: `كشف حساب المياه — ${resName}`,
-                  meta: statementSummary
-                    ? [
-                        {
-                          label: 'إجمالي المستحق',
-                          value: `${formatCurrency(statementSummary.closedDueAgorot)} ${
-                            settings.currency_symbol
-                          }`,
-                        },
-                        {
-                          label: 'إجمالي الدفعات',
-                          value: `${formatCurrency(statementSummary.totalPaidAgorot)} ${
-                            settings.currency_symbol
-                          }`,
-                        },
-                        {
-                          label: 'الرصيد المتبقي',
-                          value: `${formatCurrency(statementSummary.balanceDueAgorot)} ${
-                            settings.currency_symbol
-                          }`,
-                        },
-                      ]
-                    : undefined,
-                  headers: [
-                    'التاريخ',
-                    `المبلغ (${settings.currency_symbol})`,
-                    'ملاحظات',
-                  ],
-                  rows: statementPayments.map((p) => [
-                    formatDateTimeAr(p.payment_date),
-                    formatCurrency(p.amount_agorot),
-                    p.notes || '—',
-                  ]),
-                  totalsRow: [
-                    'إجمالي الدفعات',
-                    formatCurrency(statementSummary?.totalPaidAgorot ?? 0),
-                    '',
-                  ],
-                });
-              }}
-              className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-700 px-3.5 text-xs font-bold text-white hover:bg-rose-800"
-            >
-              <FileText className="h-4 w-4" />
-              <span>PDF</span>
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAddPayOpen(true);
+                  setEditPayAmtStr('');
+                  setEditPayDateStr(toDateTimeLocalValue());
+                  setEditPayNotes('');
+                  setPayEditErr('');
+                }}
+                className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-accent-400 px-3 text-xs font-extrabold text-brand-900 hover:bg-accent-300"
+              >
+                <span>+ تسجيل دفعة</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const resName =
+                    residents.find((r) => r.id === statementResidentId)?.name ?? 'ساكن';
+                  exportHtmlPdfReport({
+                    topTitle: 'تقرير مالي - عمارة الحرمين',
+                    title: `كشف حساب المياه — ${resName}`,
+                    meta: statementSummary
+                      ? [
+                          {
+                            label: 'إجمالي المستحق',
+                            value: `${formatCurrency(statementSummary.closedDueAgorot)} ${
+                              settings.currency_symbol
+                            }`,
+                          },
+                          {
+                            label: 'إجمالي الدفعات',
+                            value: `${formatCurrency(statementSummary.totalPaidAgorot)} ${
+                              settings.currency_symbol
+                            }`,
+                          },
+                          {
+                            label: 'الرصيد المتبقي',
+                            value: `${formatCurrency(statementSummary.balanceDueAgorot)} ${
+                              settings.currency_symbol
+                            }`,
+                          },
+                        ]
+                      : undefined,
+                    headers: [
+                      'التاريخ',
+                      `المبلغ (${settings.currency_symbol})`,
+                      ...(stmtShowNotes ? ['ملاحظات'] : []),
+                    ],
+                    rows: (stmtShowPayments ? statementPayments.filter((p) => {
+                      if (stmtFromDate && p.payment_date < stmtFromDate) return false;
+                      if (stmtToDate && p.payment_date > `${stmtToDate}T23:59:59`) return false;
+                      return true;
+                    }) : []).map((p) => [
+                      formatDateTimeAr(p.payment_date),
+                      formatCurrency(p.amount_agorot),
+                      ...(stmtShowNotes ? [p.notes || '—'] : []),
+                    ]),
+                    totalsRow: [
+                      'إجمالي الدفعات',
+                      formatCurrency(statementSummary?.totalPaidAgorot ?? 0),
+                      ...(stmtShowNotes ? [''] : []),
+                    ],
+                  });
+                }}
+                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3.5 text-xs font-bold text-white hover:bg-brand-800"
+              >
+                <FileText className="h-4 w-4" />
+                <span>تصدير PDF</span>
+              </button>
+            </div>
           </div>
+
+          {statementSummary && (
+            <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3">
+              <div className="flex flex-wrap gap-3 text-xs font-semibold text-slate-700">
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={stmtShowPayments}
+                    onChange={(e) => setStmtShowPayments(e.target.checked)}
+                  />
+                  <span>إظهار سجل الدفعات</span>
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={stmtShowNotes}
+                    onChange={(e) => setStmtShowNotes(e.target.checked)}
+                  />
+                  <span>إظهار الملاحظات</span>
+                </label>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="date"
+                  value={stmtFromDate}
+                  onChange={(e) => setStmtFromDate(e.target.value)}
+                  className="min-h-10 rounded-xl border border-slate-300 px-2 text-xs font-semibold"
+                  aria-label="من تاريخ"
+                />
+                <input
+                  type="date"
+                  value={stmtToDate}
+                  onChange={(e) => setStmtToDate(e.target.value)}
+                  className="min-h-10 rounded-xl border border-slate-300 px-2 text-xs font-semibold"
+                  aria-label="إلى تاريخ"
+                />
+              </div>
+            </div>
+          )}
 
           {statementSummary && (
             <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 text-center tabular-nums">
@@ -579,7 +675,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
               </div>
               <div>
                 <p className="text-[11px] text-slate-500">إجمالي الدفعات</p>
-                <p className="text-sm font-bold text-emerald-700">
+                <p className="text-sm font-bold text-brand-secondary-900">
                   {formatCurrency(statementSummary.totalPaidAgorot)}{' '}
                   {settings.currency_symbol}
                 </p>
@@ -590,7 +686,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
                   className={`text-sm font-bold ${
                     statementSummary.balanceDueAgorot > 0
                       ? 'text-rose-600'
-                      : 'text-emerald-700'
+                      : 'text-brand-secondary-800'
                   }`}
                 >
                   {formatCurrency(statementSummary.balanceDueAgorot)}{' '}
@@ -600,6 +696,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
             </div>
           )}
 
+          {stmtShowPayments && (
           <div className="space-y-2">
             <h4 className="text-xs font-bold text-slate-700">
               سجل الدفعات الموحدة ({statementPayments.length})
@@ -615,7 +712,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
                   className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5"
                 >
                   <div>
-                    <p className="text-sm font-bold tabular-nums text-emerald-700">
+                    <p className="text-sm font-bold tabular-nums text-brand-secondary-900">
                       {formatCurrency(p.amount_agorot)} {settings.currency_symbol}
                     </p>
                     <p className="text-[11px] text-slate-500">
@@ -656,6 +753,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
               ))
             )}
           </div>
+          )}
         </div>
       )}
 

@@ -1,4 +1,5 @@
 import { db } from './database';
+import { removePaymentFromFund, syncPaymentToFund } from './fundService';
 import type { Payment } from '../types/models';
 
 export async function addPayment(input: {
@@ -11,18 +12,35 @@ export async function addPayment(input: {
   if (input.amount_agorot <= 0) {
     throw new Error('مبلغ الدفعة يجب أن يكون أكبر من صفر');
   }
-  const id = await db.payments.add({
-    user_id: input.user_id,
-    cycle_id: input.cycle_id ?? null,
-    amount_agorot: input.amount_agorot,
-    payment_date: input.payment_date || new Date().toISOString(),
-    notes: input.notes?.trim() || '',
+  const paymentDate = input.payment_date || new Date().toISOString();
+  const notes = input.notes?.trim() || '';
+  return db.transaction('rw', [db.payments, db.fund_transactions, db.users], async () => {
+    const id = (await db.payments.add({
+      user_id: input.user_id,
+      cycle_id: input.cycle_id ?? null,
+      amount_agorot: input.amount_agorot,
+      payment_date: paymentDate,
+      notes,
+    })) as number;
+
+    const user = await db.users.get(input.user_id);
+    await syncPaymentToFund({
+      source: 'ELEC',
+      paymentId: id,
+      amountAgorot: input.amount_agorot,
+      paymentDate,
+      personName: user?.name ?? 'مستخدم',
+      notes,
+    });
+    return id;
   });
-  return id as number;
 }
 
 export async function deletePayment(id: number): Promise<void> {
-  await db.payments.delete(id);
+  await db.transaction('rw', [db.payments, db.fund_transactions], async () => {
+    await db.payments.delete(id);
+    await removePaymentFromFund('ELEC', id);
+  });
 }
 
 export async function getUserPayments(userId: number): Promise<Payment[]> {

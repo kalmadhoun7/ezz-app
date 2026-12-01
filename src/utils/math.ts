@@ -122,16 +122,69 @@ export function distributeProportionally(
 /**
  * Rounds an amount in integer agorot to the nearest whole shekel (100 agorot)
  * using the 0.30 shekel threshold:
- * - Fraction > 30 agorot (> 0.30 ILS) -> rounds UP (+100 agorot)
- * - Fraction <= 30 agorot (<= 0.30 ILS) -> rounds DOWN (0 agorot)
+ * - When `inclusive` is true (default, new cycles): fraction >= 30 agorot (>= 0.30 ILS) -> rounds UP (+100), < 30 -> DOWN.
+ * - When `inclusive` is false (legacy cycles): fraction > 30 agorot -> rounds UP (+100), <= 30 -> DOWN.
  */
-export function roundShekelByThreshold(agorot: number): number {
+export function roundShekelByThreshold(agorot: number, inclusive = true): number {
   if (agorot < 0) {
-    return -roundShekelByThreshold(Math.abs(agorot));
+    return -roundShekelByThreshold(Math.abs(agorot), inclusive);
   }
   const whole = Math.floor(agorot / 100) * 100;
   const rem = agorot % 100;
-  return rem > 30 ? whole + 100 : whole;
+  const shouldRoundUp = inclusive ? rem >= 30 : rem > 30;
+  return shouldRoundUp ? whole + 100 : whole;
+}
+
+export interface RoundingCandidate {
+  id: number;
+  rawAgorot: number;
+  roundedAgorot: number;
+  extraAgorot: number;
+}
+
+/**
+ * Safety-valve rounding: applies `roundShekelByThreshold(raw, true)` to each item,
+ * and if the sum of rounded amounts is less than `targetMinTotalAgorot`, promotes
+ * items with the largest downward-rounded remainder (or smallest upward gap) by +100 agorot (1 ILS)
+ * until `sum >= targetMinTotalAgorot` — guaranteeing zero deficit!
+ */
+export function roundWithNoDeficit(
+  items: Array<{ id: number; rawAgorot: number }>,
+  targetMinTotalAgorot: number
+): Map<number, { finalAgorot: number; extraAdjustmentAgorot: number }> {
+  const candidates: RoundingCandidate[] = items.map((item) => {
+    const rounded = roundShekelByThreshold(item.rawAgorot, true);
+    return {
+      id: item.id,
+      rawAgorot: item.rawAgorot,
+      roundedAgorot: rounded,
+      extraAgorot: 0,
+    };
+  });
+
+  let currentSum = candidates.reduce((s, c) => s + c.roundedAgorot, 0);
+  if (currentSum < targetMinTotalAgorot && candidates.length > 0) {
+    // Prefer items that were rounded DOWN (rem > 0 and < 30), sorted by largest remainder first
+    const promotable = [...candidates]
+      .filter((c) => c.rawAgorot > 0 && c.roundedAgorot < c.rawAgorot)
+      .sort((a, b) => (b.rawAgorot % 100) - (a.rawAgorot % 100));
+
+    for (const c of promotable) {
+      if (currentSum >= targetMinTotalAgorot) break;
+      c.roundedAgorot += 100;
+      c.extraAgorot += 100;
+      currentSum += 100;
+    }
+  }
+
+  const result = new Map<number, { finalAgorot: number; extraAdjustmentAgorot: number }>();
+  for (const c of candidates) {
+    result.set(c.id, {
+      finalAgorot: c.roundedAgorot,
+      extraAdjustmentAgorot: c.extraAgorot,
+    });
+  }
+  return result;
 }
 
 /**

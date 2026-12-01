@@ -9,6 +9,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { Modal } from '../common/Modal';
+import { InlineFeedback } from '../common/InlineFeedback';
 import { NumericInput } from '../common/NumericInput';
 import {
   addWaterPayment,
@@ -221,13 +222,9 @@ export const WaterResidentsAndSettingsTab: React.FC<
               <span>مستثنى من خصم العمارة (يُحاسَب بسعر الكوب الكامل قبل الخصم)</span>
             </label>
 
-            {err && (
-              <p className="rounded-xl bg-rose-50 p-2.5 text-xs font-bold text-rose-700">
-                {err}
-              </p>
-            )}
+            {err && <InlineFeedback tone="error" message={err} />}
             {msg && (
-              <p className="flex items-center gap-1.5 rounded-xl bg-emerald-50 p-2.5 text-xs font-bold text-emerald-700">
+              <p className="flex items-center gap-1.5 rounded-xl bg-brand-secondary-50 p-2.5 text-xs font-bold text-brand-secondary-900">
                 <CheckCircle2 className="h-4 w-4" />
                 <span>{msg}</span>
               </p>
@@ -279,7 +276,7 @@ export const WaterResidentsAndSettingsTab: React.FC<
                       <div className="flex items-center gap-1.5">
                         <p className="text-sm font-bold text-slate-900">{r.name}</p>
                         {r.exempt_from_building_discount && (
-                          <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                          <span className="rounded-md bg-accent-100 px-1.5 py-0.5 text-[10px] font-bold text-accent-900">
                             مستثنى من الخصم
                           </span>
                         )}
@@ -293,7 +290,7 @@ export const WaterResidentsAndSettingsTab: React.FC<
                       className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
                         bal > 0
                           ? 'bg-rose-100 text-rose-700'
-                          : 'bg-emerald-100 text-emerald-700'
+                          : 'bg-brand-secondary-100 text-brand-secondary-900'
                       }`}
                     >
                       {bal > 0
@@ -388,7 +385,7 @@ export const WaterResidentsAndSettingsTab: React.FC<
             حفظ الإعدادات
           </button>
           {msg && (
-            <p className="rounded-xl bg-emerald-50 p-2.5 text-xs font-bold text-emerald-700">
+            <p className="rounded-xl bg-brand-secondary-50 p-2.5 text-xs font-bold text-brand-secondary-900">
               {msg}
             </p>
           )}

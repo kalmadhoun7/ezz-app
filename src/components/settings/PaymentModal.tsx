@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Modal } from '../common/Modal';
+import { InlineFeedback } from '../common/InlineFeedback';
 import { NumericInput } from '../common/NumericInput';
 import { addPayment } from '../../db/paymentService';
 import { parseCurrencyToAgorot } from '../../utils/math';
@@ -57,7 +58,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   return (
     <Modal open={!!user} onClose={onClose} title={`تسجيل دفعة مالية — ${user.name}`}>
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-slate-100 bg-slate-50/60 p-3.5">
+        <p className="text-xs leading-6 text-slate-600">أدخل قيمة الدفعة وتاريخها. ستُضاف الدفعة إلى سجل {user.name}.</p>
         <NumericInput
           label={`المبلغ المدفوع (${settings.currency_symbol})`}
           value={amountStr}
@@ -68,40 +70,32 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         />
 
         <div>
-          <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-            تاريخ الدفعة
-          </label>
+          <label className="mb-1.5 block text-sm font-bold text-brand-900">تاريخ الدفعة</label>
           <input
             type="datetime-local"
             value={dateStr}
             onChange={(e) => setDateStr(e.target.value)}
-            className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm font-semibold"
+            className="min-h-[46px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
           />
         </div>
 
         <div>
-          <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-            ملاحظة (اختياري)
-          </label>
+          <label className="mb-1.5 block text-sm font-bold text-brand-900">ملاحظة (اختياري)</label>
           <input
             type="text"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="دفعة جزئية / سداد كامل..."
-            className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm"
+            className="min-h-[46px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
           />
         </div>
 
-        {error && (
-          <p className="rounded-xl bg-rose-50 p-2.5 text-xs font-bold text-rose-700">
-            {error}
-          </p>
-        )}
+        {error && <InlineFeedback tone="error" message={error} />}
 
         <button
           type="submit"
           disabled={saving}
-          className="min-h-[48px] w-full rounded-xl bg-brand-700 px-4 text-sm font-bold text-white hover:bg-brand-800 disabled:opacity-50"
+          className="min-h-[50px] w-full rounded-2xl bg-accent-400 px-4 text-sm font-extrabold text-brand-900 shadow-sm hover:bg-accent-300 disabled:opacity-50"
         >
           {saving ? 'جارٍ الحفظ...' : 'حفظ الدفعة'}
         </button>

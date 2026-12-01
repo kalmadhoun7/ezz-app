@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Modal } from '../common/Modal';
+import { LoadingState } from '../common/LoadingState';
 import { getPreCloseSnapshot } from '../../db/closingEngine';
 import { formatDateTimeAr, formatKwh } from '../../utils/format';
 import type { CycleSnapshotPayload, User } from '../../types/models';
@@ -38,7 +39,7 @@ export const PreShiftAuditModal: React.FC<PreShiftAuditModalProps> = ({
       maxWidthClass="max-w-xl"
     >
       {loading ? (
-        <p className="py-6 text-center text-sm text-slate-500">جارٍ التحميل...</p>
+        <LoadingState label="جارٍ تحميل النسخة الأصلية…" />
       ) : !payload ? (
         <p className="py-6 text-center text-sm text-slate-500">
           لا توجد نسخة أصلية محفوظة لهذه الدورة.
@@ -83,19 +84,19 @@ export const PreShiftAuditModal: React.FC<PreShiftAuditModalProps> = ({
 
           {payload.pending_gaps.length > 0 && (
             <div>
-              <h4 className="mb-2 font-bold text-amber-900">
+              <h4 className="mb-2 font-bold text-accent-900">
                 الفجوات قبل الإقفال ({payload.pending_gaps.length})
               </h4>
               <div className="space-y-1.5">
                 {payload.pending_gaps.map((g) => (
                   <div
                     key={g.id}
-                    className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 p-2.5"
+                    className="flex items-center justify-between rounded-xl border border-accent-200 bg-accent-50 p-2.5"
                   >
                     <span>
                       {formatKwh(g.from_reading_tenths)} ← {formatKwh(g.to_reading_tenths)}
                     </span>
-                    <span className="font-bold tabular-nums text-amber-800">
+                    <span className="font-bold tabular-nums text-accent-800">
                       {formatKwh(g.gap_tenths)} ك.و
                     </span>
                   </div>

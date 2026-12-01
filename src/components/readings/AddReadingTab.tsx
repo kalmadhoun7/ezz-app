@@ -1,44 +1,55 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Gauge, AlertCircle } from 'lucide-react';
+import { Gauge, AlertCircle, Plus, Pencil, Trash2 } from 'lucide-react';
+import { Modal } from '../common/Modal';
 import { NumericInput } from '../common/NumericInput';
 import { UserSearchSelect } from '../common/UserSearchSelect';
+import { InlineFeedback } from '../common/InlineFeedback';
 import { GapDetectionModal } from './GapDetectionModal';
 import { OverlapDetectionModal } from './OverlapDetectionModal';
-import { formatCurrency, formatKwh, toDateTimeLocalValue } from '../../utils/format';
+import { EditReadingModal } from './EditReadingModal';
+import { formatCurrency, formatDateTimeAr, formatKwh, toDateTimeLocalValue } from '../../utils/format';
 import { computeAmountAgorot, parseKwhToTenths } from '../../utils/math';
 import { getLastReadingForMeter } from '../../db/cycleService';
 import {
   addReading,
+  deleteReading,
   detectMainMeterGap,
   detectMainMeterOverlap,
   type OverlapCandidate,
   type OverlapResolution,
 } from '../../db/readingService';
-import type { Cycle, Meter, Settings, User } from '../../types/models';
+import type { Cycle, Meter, Reading, Settings, User } from '../../types/models';
 
 interface AddReadingTabProps {
   activeMainMeter: Meter | undefined;
   subMeters: Meter[];
   openCycle: Cycle | undefined;
+  readings?: Reading[];
   users: User[];
   settings: Settings;
   preselectedUserId?: number | null;
   onReadingSaved: () => void;
   onGoToCycles: () => void;
   onGoToSettings: () => void;
+  onGoToMeters: () => void;
 }
 
 export const AddReadingTab: React.FC<AddReadingTabProps> = ({
   activeMainMeter,
   subMeters,
   openCycle,
+  readings = [],
   users,
   settings,
   preselectedUserId,
   onReadingSaved,
   onGoToCycles,
   onGoToSettings,
+  onGoToMeters,
 }) => {
+  const [addModalOpen, setAddModalOpen] = useState(Boolean(preselectedUserId));
+  const [showAllOpenReadings, setShowAllOpenReadings] = useState(false);
+  const [editingReading, setEditingReading] = useState<Reading | null>(null);
   const [meterMode, setMeterMode] = useState<'MAIN' | 'SUB'>('MAIN');
   const [selectedSubMeterId, setSelectedSubMeterId] = useState<number>(0);
   const [selectedUserId, setSelectedUserId] = useState<number>(
@@ -73,6 +84,7 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
   useEffect(() => {
     if (preselectedUserId) {
       setSelectedUserId(preselectedUserId);
+      setAddModalOpen(true);
     }
   }, [preselectedUserId]);
 
@@ -136,22 +148,23 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
 
   if (!activeMainMeter) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center">
-        <p className="text-sm font-semibold text-slate-700">
-          لا يوجد عداد رئيسي نشط.
-        </p>
+      <div className="space-y-3 rounded-3xl border border-dashed border-brand-200 bg-white p-7 text-center shadow-sm">
+        <AlertCircle className="mx-auto h-9 w-9 text-brand-400" />
+        <p className="text-base font-extrabold text-brand-900">لا يوجد عداد رئيسي نشط</p>
+        <p className="text-xs text-slate-500">أضف عداداً رئيسياً أولاً حتى تتمكن من تسجيل القراءات.</p>
+        <button type="button" onClick={onGoToMeters} className="min-h-11 rounded-xl bg-brand-700 px-5 text-sm font-bold text-white hover:bg-brand-800">إدارة العدادات</button>
       </div>
     );
   }
 
   if (!openCycle) {
     return (
-      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center space-y-3">
-        <AlertCircle className="mx-auto h-8 w-8 text-amber-600" />
-        <p className="text-sm font-bold text-amber-900">
+      <div className="space-y-3 rounded-3xl border border-accent-200 bg-accent-50 p-6 text-center">
+        <AlertCircle className="mx-auto h-8 w-8 text-accent-700" />
+        <p className="text-sm font-bold text-brand-900">
           لا توجد دورة مفتوحة حالياً للعداد "{activeMainMeter.name}"
         </p>
-        <p className="text-xs text-amber-800">
+        <p className="text-xs text-brand-700">
           يجب فتح دورة جديدة أولاً قبل تسجيل القراءات.
         </p>
         <button
@@ -167,12 +180,12 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
 
   if (users.length === 0) {
     return (
-      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center space-y-3">
-        <AlertCircle className="mx-auto h-8 w-8 text-amber-600" />
-        <p className="text-sm font-bold text-amber-900">
+      <div className="space-y-3 rounded-3xl border border-accent-200 bg-accent-50 p-6 text-center">
+        <AlertCircle className="mx-auto h-8 w-8 text-accent-700" />
+        <p className="text-sm font-bold text-brand-900">
           لا يوجد مستخدمون مسجلون بعد
         </p>
-        <p className="text-xs text-amber-800">
+        <p className="text-xs text-brand-700">
           أضف المستخدمين أولاً من تبويب الإعدادات والمستخدمين.
         </p>
         <button
@@ -217,6 +230,7 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
       setGapPrompt(null);
       setOverlapPrompt(null);
       setAnomalyConfirm(null);
+      setAddModalOpen(false);
       setSuccessMsg('تم حفظ القراءة بنجاح');
       setTimeout(() => setSuccessMsg(''), 3000);
       onReadingSaved();
@@ -307,18 +321,153 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
     await executeSave({ mode: 'NONE' });
   };
 
+  const recentReadings = useMemo(
+    () => [...readings].sort((a, b) => b.sequence_order - a.sequence_order || (b.id ?? 0) - (a.id ?? 0)),
+    [readings]
+  );
+  const visibleReadings = showAllOpenReadings ? recentReadings : recentReadings.slice(0, 5);
+
+  const handleDeleteReading = async (reading: Reading) => {
+    const msg = reading.linked_sub_reading_id
+      ? 'حذف هذه القراءة سيحذف القراءة المرتبطة بالعداد الفرعي أيضاً. هل تريد المتابعة؟'
+      : 'هل تريد حذف هذه القراءة؟';
+    if (!window.confirm(msg)) return;
+    await deleteReading(reading.id!);
+  };
+
   return (
-    <div className="space-y-4">
-      <header className="px-1"><h1 className="text-xl font-extrabold text-brand-900">تسجيل قراءة كهرباء</h1><p className="mt-1 text-xs text-slate-500">اختر العداد والساكن، ثم راجع الاستهلاك قبل الحفظ.</p></header>
+    <div className="space-y-4 pb-4">
+      <div className="flex items-center justify-between gap-3 rounded-3xl border border-brand-secondary-200 bg-white p-4 shadow-sm">
+        <div>
+          <p className="text-xs font-bold text-brand-600">{openCycle.title}</p>
+          <h2 className="mt-0.5 text-lg font-extrabold text-brand-900">قراءات الكهرباء</h2>
+          <p className="text-xs text-slate-500">{readings.length} قراءة مسجلة في الدورة المفتوحة</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedUserId(0);
+            setError('');
+            setAddModalOpen(true);
+          }}
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-accent-400 px-4 text-xs font-extrabold text-brand-900 shadow-sm hover:bg-accent-300"
+        >
+          <Plus className="h-4 w-4" />
+          <span>إضافة قراءة</span>
+        </button>
+      </div>
+
+      {successMsg && <InlineFeedback tone="success" message={successMsg} />}
+
+      <section className="space-y-3 rounded-3xl border border-brand-secondary-200 bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-extrabold text-brand-900">قراءات الدورة المفتوحة</h3>
+            <p className="mt-0.5 text-xs text-slate-500">{readings.length} قراءة مسجلة، الأحدث أولاً</p>
+          </div>
+          <span className="rounded-full bg-brand-secondary-100 px-3 py-1 text-xs font-bold text-brand-800">
+            {readings.length}
+          </span>
+        </div>
+        {visibleReadings.length === 0 ? (
+          <p className="rounded-2xl bg-brand-secondary-50 p-4 text-center text-sm text-slate-500">
+            لم تُسجل قراءات في هذه الدورة بعد.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {visibleReadings.map((reading) => {
+              const user = users.find((item) => item.id === reading.user_id);
+              return (
+                <article
+                  key={reading.id}
+                  className="rounded-2xl border border-brand-secondary-200 bg-brand-secondary-50 p-3"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-extrabold text-brand-900">
+                        {user?.name ?? 'مستخدم غير معروف'}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        {formatDateTimeAr(reading.recorded_at)}
+                        {reading.is_system_generated_from_loss ? ' · قراءة تسوية' : ''}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span className="ml-1 rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-bold text-white">
+                        {formatKwh(reading.consumption_tenths)} ك.و.س
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`إضافة قراءة جديدة لـ ${user?.name ?? ''}`}
+                        title="إضافة قراءة جديدة لهذا المستخدم"
+                        onClick={() => {
+                          setSelectedUserId(reading.user_id);
+                          setError('');
+                          setAddModalOpen(true);
+                        }}
+                        className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-400 text-brand-900 hover:bg-accent-300"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`تعديل قراءة ${user?.name ?? ''}`}
+                        onClick={() => setEditingReading(reading)}
+                        className="flex h-10 w-10 items-center justify-center rounded-xl text-brand-700 hover:bg-brand-secondary-200"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`حذف قراءة ${user?.name ?? ''}`}
+                        onClick={() => void handleDeleteReading(reading)}
+                        className="flex h-10 w-10 items-center justify-center rounded-xl text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                    <p className="rounded-xl bg-white px-3 py-2 text-slate-600">
+                      السابقة: <strong className="text-brand-900">{formatKwh(reading.prev_reading_tenths)}</strong>
+                    </p>
+                    <p className="rounded-xl bg-white px-3 py-2 text-slate-600">
+                      الحالية: <strong className="text-brand-900">{formatKwh(reading.curr_reading_tenths)}</strong>
+                    </p>
+                  </div>
+                  {reading.notes && <p className="mt-2 text-xs text-slate-600">ملاحظة: {reading.notes}</p>}
+                </article>
+              );
+            })}
+          </div>
+        )}
+        {readings.length > 5 && (
+          <button
+            type="button"
+            onClick={() => setShowAllOpenReadings((value) => !value)}
+            className="min-h-10 w-full rounded-xl border border-brand-secondary-300 text-sm font-bold text-brand-800"
+          >
+            {showAllOpenReadings ? 'عرض أحدث 5 قراءات' : `عرض كل القراءات (${readings.length})`}
+          </button>
+        )}
+      </section>
+
+      <Modal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        title="تسجيل قراءة كهرباء جديدة"
+        maxWidthClass="max-w-lg"
+      >
+      <div className="space-y-4">
       {/* Main / Sub Toggle */}
-      <div className="grid grid-cols-2 gap-2 rounded-2xl bg-brand-secondary-100/80 p-1.5">
+      <div className="grid grid-cols-2 gap-2 rounded-2xl border border-brand-secondary-200 bg-brand-secondary-50 p-1.5">
         <button
           type="button"
           onClick={() => setMeterMode('MAIN')}
           className={`min-h-[44px] rounded-xl text-sm font-bold transition ${
             meterMode === 'MAIN'
-              ? 'bg-white text-brand-800 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-brand-700 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-white/70 hover:text-brand-900'
           }`}
         >
           عداد رئيسي
@@ -329,8 +478,8 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
           onClick={() => setMeterMode('SUB')}
           className={`min-h-[44px] rounded-xl text-sm font-bold transition disabled:opacity-45 ${
             meterMode === 'SUB'
-              ? 'bg-white text-brand-800 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-brand-700 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-white/70 hover:text-brand-900'
           }`}
         >
           عداد فرعي {subMeters.length === 0 ? '(لا يوجد)' : ''}
@@ -339,17 +488,15 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
 
       <form
         onSubmit={(e) => handleSubmit(e, false)}
-        className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+        className="space-y-5 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-brand-900/[0.04] sm:p-5"
       >
         {meterMode === 'SUB' && subMeters.length > 0 && (
           <div>
-            <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-              العداد الفرعي
-            </label>
+            <label className="mb-1.5 block text-sm font-bold text-brand-900">العداد الفرعي</label>
             <select
               value={selectedSubMeterId}
               onChange={(e) => setSelectedSubMeterId(Number(e.target.value))}
-              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900"
+              className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-brand-500 focus:outline-none"
             >
               {subMeters.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -364,9 +511,7 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
         )}
 
         <div>
-          <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-            المستخدم
-          </label>
+          <label className="mb-1.5 block text-sm font-bold text-brand-900">المستخدم</label>
           <UserSearchSelect
             items={users
               .filter((u) => u.id !== undefined)
@@ -377,8 +522,13 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
+        <section className="space-y-3">
+          <div>
+            <h2 className="text-sm font-extrabold text-brand-900">قراءات العداد</h2>
+            <p className="mt-0.5 text-[11px] text-slate-500">القراءة السابقة والحالية بوحدة كيلوواط ساعة</p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
             <NumericInput
               id="prev-reading"
               label="القراءة السابقة"
@@ -387,25 +537,26 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
               suffix="ك.و"
               placeholder="0.0"
             />
+            <p className="mb-2 mt-1 text-[10px] text-slate-500">تُعبّأ بآخر قراءة مسجلة ويمكن تعديلها.</p>
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={() => adjustFieldByTenth(prevStr, setPrevStr, 1)}
-                className="min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 text-sm font-bold text-slate-800 hover:bg-slate-100 active:scale-[0.98]"
+                className="min-h-[40px] rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-brand-secondary-50 active:scale-[0.98]"
               >
                 +0.1
               </button>
               <button
                 type="button"
                 onClick={() => adjustFieldByTenth(prevStr, setPrevStr, -1)}
-                className="min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 text-sm font-bold text-slate-800 hover:bg-slate-100 active:scale-[0.98]"
+                className="min-h-[40px] rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-brand-secondary-50 active:scale-[0.98]"
               >
                 -0.1
               </button>
             </div>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="rounded-2xl border border-brand-secondary-200 bg-brand-secondary-50/60 p-3">
             <NumericInput
               id="curr-reading"
               label="القراءة الحالية"
@@ -419,82 +570,77 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
               <button
                 type="button"
                 onClick={() => adjustFieldByTenth(currStr, setCurrStr, 1)}
-                className="min-h-[44px] rounded-xl border border-brand-200 bg-brand-50 text-sm font-bold text-brand-800 hover:bg-brand-100 active:scale-[0.98]"
+                className="min-h-[40px] rounded-xl border border-brand-secondary-200 bg-white text-xs font-bold text-brand-800 hover:bg-brand-secondary-100 active:scale-[0.98]"
               >
                 +0.1
               </button>
               <button
                 type="button"
                 onClick={() => adjustFieldByTenth(currStr, setCurrStr, -1)}
-                className="min-h-[44px] rounded-xl border border-brand-200 bg-brand-50 text-sm font-bold text-brand-800 hover:bg-brand-100 active:scale-[0.98]"
+                className="min-h-[40px] rounded-xl border border-brand-secondary-200 bg-white text-xs font-bold text-brand-800 hover:bg-brand-secondary-100 active:scale-[0.98]"
               >
                 -0.1
               </button>
             </div>
           </div>
-        </div>
+          </div>
+        </section>
 
         {/* Live Preview Card */}
-        <div className="flex items-center justify-between rounded-xl border border-brand-100 bg-brand-50/70 px-4 py-3">
-          <div className="flex items-center gap-2 text-brand-900">
-            <Gauge className="h-5 w-5 text-brand-700" />
+        <div className="rounded-2xl bg-brand-700 p-4 text-white shadow-sm shadow-brand-900/10">
+          <p className="text-xs font-bold text-white/70">ملخص القراءة</p>
+          <div className="mt-3 grid grid-cols-2 divide-x divide-x-reverse divide-white/15">
+          <div className="flex items-center gap-2 pl-3 text-white">
+            <Gauge className="h-5 w-5 shrink-0 text-brand-secondary-300" />
             <div>
-              <p className="text-[11px] font-semibold text-brand-700">كمية السحب</p>
-              <p className="text-lg font-bold tabular-nums">
+              <p className="text-[11px] font-semibold text-white/65">كمية الاستهلاك</p>
+              <p className="mt-0.5 text-base font-extrabold tabular-nums">
                 {preview ? `${formatKwh(preview.delta)} ك.و` : '—'}
               </p>
             </div>
           </div>
-          <div className="text-left">
-            <p className="text-[11px] font-semibold text-brand-700">التكلفة التقديرية</p>
-            <p className="text-lg font-bold tabular-nums text-brand-900">
+          <div className="pr-3 text-left">
+            <p className="text-[11px] font-semibold text-white/65">التكلفة التقديرية</p>
+            <p className="mt-0.5 text-base font-extrabold tabular-nums text-accent-300">
               {preview
                 ? `${formatCurrency(preview.costAgorot)} ${settings.currency_symbol}`
                 : '—'}
             </p>
           </div>
         </div>
-
-        <div>
-          <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-            التاريخ والوقت
-          </label>
-          <input
-            type="datetime-local"
-            value={recordedAt}
-            onChange={(e) => setRecordedAt(e.target.value)}
-            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900"
-          />
         </div>
 
-        <div>
-          <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-            ملاحظة (اختياري)
-          </label>
-          <input
-            type="text"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="أي تفاصيل إضافية..."
-            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
-          />
-        </div>
+        <details className="group rounded-2xl border border-slate-200 bg-slate-50/60">
+          <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between px-4 text-sm font-bold text-brand-800">
+            تفاصيل إضافية <span className="text-xs font-medium text-slate-500 group-open:hidden">التاريخ والملاحظة</span>
+          </summary>
+          <div className="space-y-3 border-t border-slate-200 px-4 py-4">
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">التاريخ والوقت</label>
+              <input type="datetime-local" value={recordedAt} onChange={(e) => setRecordedAt(e.target.value)} className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900" />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">ملاحظة (اختياري)</label>
+              <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="أي تفاصيل إضافية..." className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900" />
+            </div>
+          </div>
+        </details>
 
         {anomalyConfirm && (
-          <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3">
-            <p className="text-xs font-bold text-amber-900">{anomalyConfirm}</p>
+          <div className="space-y-2 rounded-2xl border border-accent-300 bg-accent-50 p-4">
+            <p className="text-xs font-bold text-brand-900">{anomalyConfirm}</p>
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={(e) => handleSubmit(e, true)}
-                className="min-h-[44px] flex-1 rounded-xl bg-amber-600 px-3 text-xs font-bold text-white"
+                className="min-h-[44px] flex-1 rounded-xl bg-brand-700 px-3 text-xs font-bold text-white"
               >
                 نعم، متأكد — احفظ
               </button>
               <button
                 type="button"
                 onClick={() => setAnomalyConfirm(null)}
-                className="min-h-[44px] rounded-xl border border-amber-300 bg-white px-3 text-xs font-bold text-amber-900"
+                className="min-h-[44px] rounded-xl border border-accent-300 bg-white px-3 text-xs font-bold text-brand-900"
               >
                 تعديل الرقم
               </button>
@@ -502,23 +648,14 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
           </div>
         )}
 
-        {error && (
-          <div className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">
-            {error}
-          </div>
-        )}
+        {error && <InlineFeedback tone="error" message={error} />}
 
-        {successMsg && (
-          <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-700">
-            <CheckCircle2 className="h-4 w-4" />
-            <span>{successMsg}</span>
-          </div>
-        )}
+        {successMsg && <InlineFeedback tone="success" message={successMsg} />}
 
         <button
           type="submit"
           disabled={saving}
-          className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 min-h-[48px] w-full rounded-xl bg-brand-700 px-4 text-base font-bold text-white shadow-lg transition hover:bg-brand-800 disabled:opacity-50"
+          className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 min-h-[52px] w-full rounded-2xl bg-accent-400 px-4 text-base font-extrabold text-brand-900 shadow-lg shadow-brand-900/15 transition hover:bg-accent-300 disabled:opacity-50"
         >
           {saving ? 'جارٍ الحفظ...' : 'حفظ القراءة'}
         </button>
@@ -563,6 +700,15 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
           onEditValue={() => setOverlapPrompt(null)}
         />
       )}
+      </div>
+      </Modal>
+
+      <EditReadingModal
+        reading={editingReading}
+        users={users}
+        onClose={() => setEditingReading(null)}
+        onSaved={() => setEditingReading(null)}
+      />
     </div>
   );
 };

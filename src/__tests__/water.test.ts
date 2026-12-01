@@ -19,7 +19,11 @@ import {
   computeWaterAmountAgorot,
   parseWaterToThousandths,
   roundShekelByThreshold,
+  roundWithNoDeficit,
 } from '../utils/math';
+import { buildInvoiceMessage } from '../db/reportService';
+import { addFundTransaction, getFundSummary, getKhalediStatement } from '../db/fundService';
+import { buildWaterInvoiceMessage } from '../db/waterService';
 
 describe('Water Meter Module & 0.30 Shekel Rounding', () => {
   beforeEach(async () => {
@@ -28,12 +32,171 @@ describe('Water Meter Module & 0.30 Shekel Rounding', () => {
     await ensureInitialData();
   });
 
-  it('rounds amounts using 0.30 shekel threshold (> 0.30 up, <= 0.30 down)', () => {
+  it('rounds amounts using 0.30 shekel threshold (>= 0.30 up, < 0.30 down) and preserves legacy mode', () => {
     expect(roundShekelByThreshold(1000)).toBe(1000); // 10.00 -> 10.00
     expect(roundShekelByThreshold(1029)).toBe(1000); // 10.29 -> 10.00
-    expect(roundShekelByThreshold(1030)).toBe(1000); // 10.30 -> 10.00
+    expect(roundShekelByThreshold(1030)).toBe(1100); // 10.30 -> 11.00 (>= 0.30 up)
     expect(roundShekelByThreshold(1031)).toBe(1100); // 10.31 -> 11.00
     expect(roundShekelByThreshold(1099)).toBe(1100); // 10.99 -> 11.00
+    // Legacy closed cycles remain untouched
+    expect(roundShekelByThreshold(1030, false)).toBe(1000);
+  });
+
+  it('prevents rounding deficit via roundWithNoDeficit safety valve', () => {
+    // 4 items of 10.25 ILS = 41.00 ILS total, each rounds down to 10.00 (40.00 < 41.00)
+    const map = roundWithNoDeficit(
+      [
+        { id: 1, rawAgorot: 1025 },
+        { id: 2, rawAgorot: 1025 },
+        { id: 3, rawAgorot: 1025 },
+        { id: 4, rawAgorot: 1025 },
+      ],
+      4100
+    );
+    const total = Array.from(map.values()).reduce((s, v) => s + v.finalAgorot, 0);
+    expect(total).toBeGreaterThanOrEqual(4100);
+  });
+
+  it('tracks building fund cashbox, Khaledi statement, and guard expenses', async () => {
+    const mainId = (await db.meters.where('type').equals('MAIN').first())!.id!;
+    const ext = await addUser({ name: 'جار خارجي', resident_category: 'EXTERNAL' });
+    const cId = await openNewCycle({
+      meter_id: mainId,
+      opening_reading_tenths: 1000,
+      kwh_price_agorot: 3300,
+    });
+    await addReading({
+      cycle_id: cId,
+      meter_id: mainId,
+      user_id: ext,
+      prev_reading_tenths: 1000,
+      curr_reading_tenths: 1100, // 10.0 kWh = 330 ILS
+      recorded_at: '2026-11-28T10:00:00.000Z',
+    });
+    await executeCloseCycle({
+      cycleId: cId,
+      billPrevTenths: 1000,
+      billCurrTenths: 1100,
+      billKwhTenths: 100,
+      billAmountAgorot: 33000,
+      endDate: '2026-11-28T12:00:00.000Z',
+      gapAssignments: {},
+      userLossAllocations: {},
+      unallocatedLossTenths: 0,
+      userDiscountKwh: {},
+      userServiceFeesAgorot: { [ext]: 2000 }, // 20 ILS services
+    });
+
+    await addFundTransaction({
+      type: 'OUT',
+      category: 'KHALEDI_PAYMENT',
+      amount_agorot: 20000,
+      notes: 'دفعة أولى للخالدي',
+    });
+    await addFundTransaction({
+      type: 'OUT',
+      category: 'GUARD_SALARY',
+      amount_agorot: 5000,
+      notes: 'سلفة حارس',
+    });
+
+    const sum = await getFundSummary();
+    expect(sum.khalediTotalBilledAgorot).toBe(33000);
+    expect(sum.khalediTotalPaidAgorot).toBe(20000);
+    expect(sum.khalediBalanceDueAgorot).toBe(13000);
+    expect(sum.guardTotalPaidAgorot).toBe(5000);
+
+    const kh = await getKhalediStatement();
+    expect(kh.balanceDueAgorot).toBe(13000);
+    expect(kh.rows.length).toBe(2);
+  });
+
+  it('formats ultra-compact SMS invoices without year, parentheses, or zero lines', () => {
+    const settings = {
+      id: 1,
+      default_kwh_price_agorot: 3300,
+      currency_symbol: 'شيكل',
+      anomaly_threshold_tenths: 1000,
+      default_invoice_mode: 'COMPACT' as const,
+      show_discount_by_default: false,
+    };
+    const msg = buildWaterInvoiceMessage({
+      row: {
+        residentId: 1,
+        residentName: 'محمد',
+        prevReadingThousandths: 0,
+        currReadingThousandths: 5250,
+        cupsThousandths: 5250,
+        waterAmountAgorot: 16500,
+        electricityKwhTenths: 150,
+        electricityAmountAgorot: 5000,
+        fundFeeAgorot: 10000,
+        discountAgorot: 0,
+        finalNetAmountAgorot: 31500,
+        cumulativeBalanceAgorot: 35500,
+        whatsappPhone: null,
+      },
+      cycle: {
+        id: 1,
+        title: 'دورة مياه',
+        start_date: '2026-11-21T10:00:00.000Z',
+        end_date: '2026-11-28T10:00:00.000Z',
+        status: 'CLOSED',
+        linked_electricity_cycle_id: 1,
+        source_electricity_user_id: 1,
+        discount_mode: 'NET_BUILDING_BILL',
+        total_cups_thousandths: 5250,
+        building_kwh_tenths: 50,
+        building_electricity_amount_agorot: 16500,
+        price_per_cup_agorot: 3143,
+        closed_at: '2026-11-28T10:00:00.000Z',
+      },
+      settings,
+      options: {
+        showConsumption: true,
+        showExternalElec: true,
+        showFundFee: true,
+        showDiscount: true,
+        showPreviousBalance: true,
+      },
+    });
+    expect(msg).toContain('محمد\nدورة 28/11');
+    expect(msg).toContain('المياه: 5.250 كوب 165 ش');
+    expect(msg).toContain('صندوق العمارة: 100 ش');
+    expect(msg).not.toContain('خصم');
+    expect(msg).toContain('المستحق: 315 ش');
+    expect(msg).toContain('رصيد سابق: 40 ش');
+    expect(msg).toContain('الإجمالي: 355 ش');
+    expect(msg).not.toContain('(');
+    expect(msg).not.toContain('شيكل');
+
+    const elecMsg = buildInvoiceMessage({
+      row: {
+        userId: 1,
+        userName: 'خالد',
+        whatsappPhone: null,
+        consumptionTenths: 100,
+        discountKwhTenths: 0,
+        surchargeAgorot: 0,
+        serviceFeeAgorot: 2000,
+        grossAmountAgorot: 35000,
+        netAmountAgorot: 35000,
+        cumulativeBalanceAgorot: 35000,
+      },
+      cycleTitle: 'دورة',
+      startDate: '2026-11-21T10:00:00.000Z',
+      endDate: '2026-11-28T10:00:00.000Z',
+      kwhPriceAgorot: 3300,
+      settings,
+      options: {
+        showConsumption: true,
+        showServiceFee: true,
+        showPreviousBalance: true,
+      },
+    });
+    expect(elecMsg).toContain('خالد\nدورة 28/11');
+    expect(elecMsg).toContain('صندوق العمارة: 20 ش');
+    expect(elecMsg).toContain('المستحق: 350 ش');
   });
 
   it('parses 3-decimal water readings and computes cup price cleanly', () => {

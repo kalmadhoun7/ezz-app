@@ -169,7 +169,7 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
   <meta charset="UTF-8" />
   <title>${escapeHtml(report.title)}</title>
   <style>
-    @page { size: A4; margin: 16mm 14mm 18mm; }
+    @page { size: A4 portrait; margin: 16mm 14mm 18mm; }
     * { box-sizing: border-box; }
     body {
       font-family: "Noto Naskh Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
@@ -186,13 +186,13 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
       margin: 0 0 12px;
       padding: 5px 11px;
       border-radius: 999px;
-      background: #f4f8f6;
-      color: #0b1325;
+      background: #faf8f5;
+      color: #13285A;
       font-size: 11px;
       font-weight: 800;
     }
     .header {
-      border-bottom: 3px solid #0b1325;
+      border-bottom: 3px solid #13285A;
       padding: 0 0 12px;
       margin-bottom: 16px;
       display: flex;
@@ -203,7 +203,7 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
     .header h1 {
       margin: 0;
       font-size: 21px;
-      color: #0b1325;
+      color: #13285A;
       line-height: 1.35;
     }
     .header p {
@@ -223,8 +223,8 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
       margin-bottom: 16px;
     }
     .meta-card {
-      border: 1px solid #cfe1d8;
-      background: #f4f8f6;
+      border: 1px solid #ddd4c6;
+      background: #faf8f5;
       border-radius: 7px;
       padding: 8px 10px;
       break-inside: avoid;
@@ -243,14 +243,18 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
       border-collapse: collapse;
       font-size: 11px;
       margin-bottom: 14px;
+      break-inside: auto;
+    }
+    th, td {
+      overflow-wrap: anywhere;
     }
     th {
-      background: #0b1325;
+      background: #13285A;
       color: #ffffff;
       padding: 8px 9px;
       text-align: right;
       font-weight: 700;
-      border: 1px solid #0b1325;
+      border: 1px solid #13285A;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
@@ -261,27 +265,33 @@ export function exportHtmlPdfReport(report: PdfReportInput): void {
       vertical-align: top;
     }
     tbody tr:nth-child(even) {
-      background: #f1f3f8;
+      background: #ece6dc;
     }
     thead { display: table-header-group; }
+    tfoot { display: table-row-group; }
     tr, .meta-card { break-inside: avoid; page-break-inside: avoid; }
     .section-title {
       margin: 18px 0 8px;
-      color: #355e4d;
+      color: #13285A;
       font-size: 14px;
       break-after: avoid;
+      page-break-after: avoid;
     }
+    .header, .top-title { break-inside: avoid; page-break-inside: avoid; }
     .totals-row td {
-      background: #e6f0eb;
-      color: #1b352a;
+      background: #ffdfcf;
+      color: #13285A;
       font-weight: 700;
-      border-top: 2px solid #0b1325;
+      border-top: 2px solid #13285A;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
     @media print {
+      html, body { width: 100%; min-height: 0; }
       body { padding: 0; }
       a { color: inherit; text-decoration: none; }
+      table { page-break-inside: auto; }
+      tr { page-break-inside: avoid; page-break-after: auto; }
     }
   </style>
 </head>

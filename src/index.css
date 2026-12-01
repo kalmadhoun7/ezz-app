@@ -5,40 +5,41 @@
 @import "@fontsource/cairo/700.css";
 
 @theme {
-  --color-brand-50: #f1f3f8;
-  --color-brand-100: #e0e4ed;
-  --color-brand-200: #c1c9db;
-  --color-brand-300: #9aa7c3;
-  --color-brand-400: #6f7f9e;
-  --color-brand-500: #485976;
-  --color-brand-600: #22304d;
-  --color-brand-700: #0b1325;
-  --color-brand-800: #080f20;
-  --color-brand-900: #060b17;
-  --color-brand-950: #03060e;
+  --color-brand-50: #faf8f5;
+  --color-brand-100: #ece6dc;
+  --color-brand-200: #ddd4c6;
+  --color-brand-300: #c8bba7;
+  --color-brand-400: #ae9d85;
+  --color-brand-500: #6f5e4b;
+  --color-brand-600: #2b4372;
+  --color-brand-700: #13285a;
+  --color-brand-800: #10234f;
+  --color-brand-900: #0d1d43;
+  --color-brand-950: #08132d;
 
-  --color-brand-secondary-50: #f4f8f6;
-  --color-brand-secondary-100: #e6f0eb;
-  --color-brand-secondary-200: #cfe1d8;
-  --color-brand-secondary-300: #a9cdbe;
-  --color-brand-secondary-400: #84b5a2;
-  --color-brand-secondary-500: #609984;
-  --color-brand-secondary-600: #477a66;
-  --color-brand-secondary-700: #355e4d;
-  --color-brand-secondary-800: #28493b;
-  --color-brand-secondary-900: #1b352a;
-  --color-brand-secondary-950: #10251c;
+  --color-brand-secondary-50: #faf8f5;
+  --color-brand-secondary-100: #ece6dc;
+  --color-brand-secondary-200: #ddd4c6;
+  --color-brand-secondary-300: #c8bba7;
+  --color-brand-secondary-400: #ae9d85;
+  --color-brand-secondary-500: #8f7c65;
+  --color-brand-secondary-600: #6f5e4b;
+  --color-brand-secondary-700: #13285a;
+  --color-brand-secondary-800: #10234f;
+  --color-brand-secondary-900: #0d1d43;
+  --color-brand-secondary-950: #08132d;
 
-  --color-accent-50: #fff9e9;
-  --color-accent-100: #fff0c5;
-  --color-accent-200: #fde28a;
-  --color-accent-300: #f7cf5d;
-  --color-accent-400: #f2b53a;
-  --color-accent-500: #f2b53a;
-  --color-accent-600: #d99616;
-  --color-accent-700: #a9710d;
-  --color-accent-800: #78510a;
-  --color-accent-900: #583c0b;
+  --color-accent-50: #fff2eb;
+  --color-accent-100: #ffdfcf;
+  --color-accent-200: #ffc3a6;
+  --color-accent-300: #ff9d70;
+  --color-accent-400: #ff5a12;
+  --color-accent-500: #ff5a12;
+  --color-accent-600: #e94700;
+  --color-accent-700: #bd3900;
+  --color-accent-800: #8f2d06;
+  --color-accent-900: #69250b;
+  --color-accent-950: #451a03;
 }
 
 @layer base {
@@ -64,7 +65,7 @@
   }
 
   :focus-visible {
-    outline: 3px solid #22304d;
+    outline: 3px solid #ff5a12;
     outline-offset: 2px;
   }
 

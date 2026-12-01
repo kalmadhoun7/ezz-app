@@ -1,6 +1,7 @@
 import { db } from './database';
-import type { User } from '../types/models';
+import type { ResidentCategory, User } from '../types/models';
 import { computeAmountAgorot, roundShekelByThreshold } from '../utils/math';
+import { removePaymentFromFund, syncPaymentToFund } from './fundService';
 
 export async function getAllUsers(includeArchived = false): Promise<User[]> {
   const all = await db.users.toArray();
@@ -12,6 +13,7 @@ export async function addUser(input: {
   name: string;
   whatsapp_phone?: string | null;
   notes?: string;
+  resident_category?: ResidentCategory;
 }): Promise<number> {
   const name = input.name.trim();
   if (!name) throw new Error('اسم المستخدم مطلوب');
@@ -25,6 +27,7 @@ export async function addUser(input: {
     name,
     whatsapp_phone: input.whatsapp_phone?.trim() || null,
     notes: input.notes?.trim() || '',
+    resident_category: input.resident_category ?? 'EXTERNAL',
     is_active: true,
     created_at: new Date().toISOString(),
   });
@@ -80,7 +83,7 @@ export async function importElectricityUsersFromWaterResidents(
 
 export async function updateUser(
   id: number,
-  updates: Partial<Pick<User, 'name' | 'whatsapp_phone' | 'notes' | 'is_active'>>
+  updates: Partial<Pick<User, 'name' | 'whatsapp_phone' | 'notes' | 'resident_category' | 'is_active'>>
 ): Promise<void> {
   return db.transaction('rw', [db.users, db.water_residents], async () => {
     const existingUser = await db.users.get(id);
@@ -157,14 +160,26 @@ export async function addPayment(input: {
   if (input.amount_agorot <= 0) {
     throw new Error('مبلغ الدفعة يجب أن يكون أكبر من صفر');
   }
-  const id = await db.payments.add({
-    user_id: input.user_id,
-    cycle_id: null,
-    amount_agorot: input.amount_agorot,
-    payment_date: input.payment_date,
-    notes: input.notes?.trim() ?? '',
+  const notes = input.notes?.trim() ?? '';
+  return db.transaction('rw', [db.payments, db.fund_transactions, db.users], async () => {
+    const id = (await db.payments.add({
+      user_id: input.user_id,
+      cycle_id: null,
+      amount_agorot: input.amount_agorot,
+      payment_date: input.payment_date,
+      notes,
+    })) as number;
+    const user = await db.users.get(input.user_id);
+    await syncPaymentToFund({
+      source: 'ELEC',
+      paymentId: id,
+      amountAgorot: input.amount_agorot,
+      paymentDate: input.payment_date,
+      personName: user?.name ?? 'مستخدم',
+      notes,
+    });
+    return id;
   });
-  return id as number;
 }
 
 export async function getUserPayments(userId: number): Promise<import('../types/models').Payment[]> {
@@ -179,15 +194,32 @@ export async function updatePayment(
   if (updates.amount_agorot <= 0) {
     throw new Error('مبلغ الدفعة يجب أن يكون أكبر من صفر');
   }
-  await db.payments.update(paymentId, {
-    amount_agorot: updates.amount_agorot,
-    payment_date: updates.payment_date,
-    notes: updates.notes.trim(),
+  await db.transaction('rw', [db.payments, db.fund_transactions, db.users], async () => {
+    const existing = await db.payments.get(paymentId);
+    await db.payments.update(paymentId, {
+      amount_agorot: updates.amount_agorot,
+      payment_date: updates.payment_date,
+      notes: updates.notes.trim(),
+    });
+    if (existing) {
+      const user = await db.users.get(existing.user_id);
+      await syncPaymentToFund({
+        source: 'ELEC',
+        paymentId,
+        amountAgorot: updates.amount_agorot,
+        paymentDate: updates.payment_date,
+        personName: user?.name ?? 'مستخدم',
+        notes: updates.notes.trim(),
+      });
+    }
   });
 }
 
 export async function deletePayment(paymentId: number): Promise<void> {
-  await db.payments.delete(paymentId);
+  await db.transaction('rw', [db.payments, db.fund_transactions], async () => {
+    await db.payments.delete(paymentId);
+    await removePaymentFromFund('ELEC', paymentId);
+  });
 }
 
 export async function getUserFinancialSummary(userId: number): Promise<UserFinancialSummary> {
@@ -214,13 +246,19 @@ export async function getUserFinancialSummary(userId: number): Promise<UserFinan
     const totalKwhTenths = Math.max(0, rawKwhTenths + (adj?.reallocation_kwh_tenths ?? 0));
     const discountTenths = adj?.discount_kwh_tenths ?? 0;
     const surchargeAgorot = adj?.surcharge_agorot ?? 0;
+    const serviceFeeAgorot = adj?.service_fee_agorot ?? 0;
+    const roundingAdjAgorot = adj?.rounding_adjustment_agorot ?? 0;
 
     const netKwhTenths = Math.max(0, totalKwhTenths - discountTenths);
     const rawCycleDue =
-      computeAmountAgorot(netKwhTenths, cycle.kwh_price_agorot) + surchargeAgorot;
+      computeAmountAgorot(netKwhTenths, cycle.kwh_price_agorot) +
+      surchargeAgorot +
+      serviceFeeAgorot;
 
     if (cycle.status === 'CLOSED') {
-      closedCyclesDueAgorot += roundShekelByThreshold(rawCycleDue);
+      const inclusive = cycle.rounding_rule_version === 2;
+      closedCyclesDueAgorot +=
+        roundShekelByThreshold(rawCycleDue, inclusive) + roundingAdjAgorot;
     } else {
       openCyclesEstimatedAgorot += rawCycleDue;
     }

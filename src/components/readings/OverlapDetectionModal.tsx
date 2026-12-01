@@ -49,14 +49,14 @@ export const OverlapDetectionModal: React.FC<OverlapDetectionModalProps> = ({
   return (
     <Modal open={open} onClose={onEditValue} title="تنبيه: تداخل مع قراءة مسجلة">
       <div className="space-y-4">
-        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+        <div className="flex items-start gap-3 rounded-xl border border-accent-200 bg-accent-50 p-3.5 text-accent-900">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-accent-600" />
           <div className="text-sm leading-relaxed">
             <p className="font-bold">
               القراءة الجديدة ({formatKwh(enteredPrevTenths)} ←{' '}
               {formatKwh(enteredCurrTenths)}) تتداخل مع قراءة مسجلة لمستخدم آخر:
             </p>
-            <ul className="mt-1 space-y-0.5 text-xs text-amber-800">
+            <ul className="mt-1 space-y-0.5 text-xs text-accent-800">
               {overlappingReadings.map((r) => (
                 <li key={r.id}>
                   • <strong>{userMap.get(r.userId) ?? 'مستخدم'}</strong>:{' '}
@@ -94,7 +94,7 @@ export const OverlapDetectionModal: React.FC<OverlapDetectionModalProps> = ({
               <button
                 type="button"
                 onClick={onDeductFromNext}
-                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-amber-700"
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-accent-700"
               >
                 <Scissors className="h-4 w-4 shrink-0" />
                 <span>

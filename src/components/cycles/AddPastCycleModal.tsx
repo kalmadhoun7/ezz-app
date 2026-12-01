@@ -334,7 +334,7 @@ export const AddPastCycleModal: React.FC<AddPastCycleModalProps> = ({
                   setSaving(false);
                 }
               }}
-              className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-4 text-xs font-bold text-amber-900 hover:bg-amber-100"
+              className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-accent-300 bg-accent-50 px-4 text-xs font-bold text-accent-900 hover:bg-accent-100"
             >
               <RotateCcw className="h-4 w-4" />
               <span>إعادة فتح كدورة نشطة</span>

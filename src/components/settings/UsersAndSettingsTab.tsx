@@ -5,13 +5,11 @@ import {
   Settings as SettingsIcon,
   Archive,
   Pencil,
-  CheckCircle2,
   Banknote,
   Download,
-  RefreshCw,
-  Upload,
 } from 'lucide-react';
 import { Modal } from '../common/Modal';
+import { InlineFeedback } from '../common/InlineFeedback';
 import { NumericInput } from '../common/NumericInput';
 import { PaymentModal } from './PaymentModal';
 import {
@@ -24,8 +22,6 @@ import {
 } from '../../db/userService';
 import { addMeter, updateMeter } from '../../db/meterService';
 import { updateSettings } from '../../db/settingsService';
-import { exportFullBackup, restoreFullBackup } from '../../db/backupService';
-import { downloadTextFile } from '../../utils/export';
 import { formatCurrency, formatKwh } from '../../utils/format';
 import { parseCurrencyToAgorot, parseKwhToTenths } from '../../utils/math';
 import type { Meter, Settings, User, WaterResident } from '../../types/models';
@@ -97,48 +93,6 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
   const [applyToOpen, setApplyToOpen] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState('');
   const [settingsErr, setSettingsErr] = useState('');
-  const [updateStatus, setUpdateStatus] = useState('');
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
-
-  const handleCheckForUpdate = async () => {
-    setUpdateStatus('');
-    if (!navigator.onLine) {
-      setUpdateStatus('أنت غير متصل بالإنترنت حالياً. وصّل الإنترنت للتحقق من التحديثات.');
-      return;
-    }
-    if (!('serviceWorker' in navigator)) {
-      setUpdateStatus('التحديث التلقائي غير مدعوم في هذا المتصفح.');
-      return;
-    }
-    setCheckingUpdate(true);
-    try {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (!reg) {
-        setUpdateStatus('لا توجد تحديثات جديدة (التطبيق يعمل بالوضع المحلي).');
-        return;
-      }
-      await reg.update();
-      if (reg.waiting || reg.installing) {
-        setUpdateStatus('تم العثور على تحديث جديد! جارٍ تحديث التطبيق الآن...');
-        const target = reg.waiting || reg.installing;
-        if (target) {
-          target.addEventListener('statechange', () => {
-            if (target.state === 'activated') {
-              window.location.reload();
-            }
-          });
-        }
-        setTimeout(() => window.location.reload(), 1500);
-      } else {
-        setUpdateStatus('أنت تستخدم أحدث نسخة من التطبيق حالياً (لا توجد تحديثات جديدة).');
-      }
-    } catch {
-      setUpdateStatus('تعذر التحقق من التحديثات. تأكد من الاتصال بالإنترنت وحاول مجدداً.');
-    } finally {
-      setCheckingUpdate(false);
-    }
-  };
-
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setUserErr('');
@@ -219,15 +173,19 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
   };
 
   return (
-    <div className="space-y-4">
-      <header className="px-1"><h1 className="text-xl font-extrabold text-brand-900">الإعدادات والعدادات</h1><p className="mt-1 text-xs text-slate-500">إدارة العدادات وتفضيلات التطبيق والنسخ الاحتياطية</p></header>
+    <div className="space-y-5 pb-4">
+      <header className="px-1 pt-1">
+        <p className="text-xs font-bold text-brand-600">إدارة النظام</p>
+        <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight text-brand-900">الإعدادات</h1>
+        <p className="mt-1 text-xs text-slate-500">العدادات والتسعيرة والنسخ الاحتياطية.</p>
+      </header>
       {/* Sub-navigation */}
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-brand-secondary-100/80 p-1.5">
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-brand-secondary-200 bg-brand-secondary-50 p-1.5" role="group" aria-label="أقسام الإعدادات">
         <button
           type="button"
           onClick={() => setSection('users')}
           className={`hidden min-h-[44px] rounded-xl text-xs font-bold transition ${
-            section === 'users' ? 'bg-white text-brand-800 shadow-xs' : 'text-slate-600'
+            section === 'users' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 hover:bg-white/70'
           }`}
         >
           المستخدمون
@@ -236,7 +194,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
           type="button"
           onClick={() => setSection('meters')}
           className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
-            section === 'meters' ? 'bg-white text-brand-800 shadow-xs' : 'text-slate-600'
+            section === 'meters' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 hover:bg-white/70'
           }`}
         >
           العدادات
@@ -245,7 +203,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
           type="button"
           onClick={() => setSection('settings')}
           className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
-            section === 'settings' ? 'bg-white text-brand-800 shadow-xs' : 'text-slate-600'
+            section === 'settings' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 hover:bg-white/70'
           }`}
         >
           الإعدادات
@@ -275,7 +233,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
 
           <form
             onSubmit={handleSaveUser}
-            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+            className="space-y-3 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm"
           >
             <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <UserPlus className="h-4 w-4 text-brand-700" />
@@ -304,17 +262,8 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
               placeholder="ملاحظات (اختياري)"
               className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm"
             />
-            {userErr && (
-              <p className="rounded-xl bg-rose-50 p-2.5 text-xs font-bold text-rose-700">
-                {userErr}
-              </p>
-            )}
-            {userMsg && (
-              <p className="flex items-center gap-1.5 rounded-xl bg-emerald-50 p-2.5 text-xs font-bold text-emerald-700">
-                <CheckCircle2 className="h-4 w-4" />
-                {userMsg}
-              </p>
-            )}
+            {userErr && <InlineFeedback tone="error" message={userErr} />}
+            {userMsg && <InlineFeedback tone="success" message={userMsg} />}
             <div className="flex gap-2">
               <button
                 type="submit"
@@ -430,7 +379,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
         <div className="space-y-4">
           <form
             onSubmit={handleSaveMeter}
-            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+            className="space-y-3 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm"
           >
             <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <Gauge className="h-4 w-4 text-brand-700" />
@@ -497,16 +446,8 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
                 </select>
               </>
             )}
-            {meterErr && (
-              <p className="rounded-xl bg-rose-50 p-2.5 text-xs font-bold text-rose-700">
-                {meterErr}
-              </p>
-            )}
-            {meterMsg && (
-              <p className="rounded-xl bg-emerald-50 p-2.5 text-xs font-bold text-emerald-700">
-                {meterMsg}
-              </p>
-            )}
+            {meterErr && <InlineFeedback tone="error" message={meterErr} />}
+            {meterMsg && <InlineFeedback tone="success" message={meterMsg} />}
             <button
               type="submit"
               className="min-h-[44px] w-full rounded-xl bg-brand-700 px-4 text-sm font-bold text-white hover:bg-brand-800"
@@ -574,7 +515,7 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
         <div className="space-y-4">
           <form
             onSubmit={handleSaveSettings}
-            className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+            className="space-y-4 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm"
           >
             <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <SettingsIcon className="h-4 w-4 text-brand-700" />
@@ -616,108 +557,17 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
               suffix="ك.و"
             />
 
-            {settingsErr && (
-              <p className="rounded-xl bg-rose-50 p-2.5 text-xs font-bold text-rose-700">
-                {settingsErr}
-              </p>
-            )}
-            {settingsMsg && (
-              <p className="flex items-center gap-1.5 rounded-xl bg-emerald-50 p-2.5 text-xs font-bold text-emerald-700">
-                <CheckCircle2 className="h-4 w-4" />
-                {settingsMsg}
-              </p>
-            )}
+            {settingsErr && <InlineFeedback tone="error" message={settingsErr} />}
+            {settingsMsg && <InlineFeedback tone="success" message={settingsMsg} />}
 
             <button
               type="submit"
-              className="min-h-[48px] w-full rounded-xl bg-brand-700 px-4 text-sm font-bold text-white hover:bg-brand-800"
+              className="min-h-[50px] w-full rounded-2xl bg-accent-400 px-4 text-sm font-extrabold text-brand-900 shadow-sm hover:bg-accent-300"
             >
               حفظ الإعدادات
             </button>
           </form>
 
-          {/* Backup & Restore */}
-          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-            <h3 className="text-sm font-bold text-slate-900">
-              النسخ الاحتياطي والاستعادة (JSON)
-            </h3>
-            <p className="text-xs text-slate-500">
-              احفظ نسخة كاملة من جميع البيانات محلياً، أو استعدها على هاتف آخر.
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  const payload = await exportFullBackup();
-                  const datePart = new Date().toISOString().slice(0, 10);
-                  downloadTextFile(
-                    JSON.stringify(payload, null, 2),
-                    `meter_backup_${datePart}.json`,
-                    'application/json;charset=utf-8;'
-                  );
-                }}
-                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-800"
-              >
-                <Download className="h-4 w-4" />
-                <span>تصدير نسخة</span>
-              </button>
-
-              <label className="flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-bold text-slate-800 hover:bg-slate-100">
-                <Upload className="h-4 w-4" />
-                <span>استعادة نسخة</span>
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    const text = await file.text();
-                    if (
-                      !window.confirm(
-                        'سيتم استبدال كافة البيانات الحالية بالنسخة الاحتياطية. هل تريد المتابعة؟'
-                      )
-                    ) {
-                      e.target.value = '';
-                      return;
-                    }
-                    try {
-                      await restoreFullBackup(text);
-                      setSettingsMsg('تمت استعادة النسخة الاحتياطية بنجاح');
-                      setRefreshTick((t) => t + 1);
-                    } catch (err) {
-                      setSettingsErr(
-                        err instanceof Error ? err.message : 'فشل استعادة النسخة'
-                      );
-                    }
-                    e.target.value = '';
-                  }}
-                />
-              </label>
-            </div>
-          </div>
-
-          {/* App Update Check */}
-          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-            <h3 className="text-sm font-bold text-slate-900">تحديثات التطبيق</h3>
-            <p className="text-xs text-slate-500">
-              تحقق من وجود نسخة أحدث للتطبيق عند توفر الإنترنت دون التأثير على بياناتك.
-            </p>
-            <button
-              type="button"
-              disabled={checkingUpdate}
-              onClick={handleCheckForUpdate}
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-brand-300 bg-brand-50 px-4 text-xs font-bold text-brand-900 transition hover:bg-brand-100 disabled:opacity-50"
-            >
-              <RefreshCw className={`h-4 w-4 ${checkingUpdate ? 'animate-spin' : ''}`} />
-              <span>{checkingUpdate ? 'جارٍ التحقق...' : 'التحقق من وجود تحديث'}</span>
-            </button>
-            {updateStatus && (
-              <p className="rounded-xl bg-slate-50 p-2.5 text-xs font-semibold text-slate-800">
-                {updateStatus}
-              </p>
-            )}
-          </div>
         </div>
       )}
 

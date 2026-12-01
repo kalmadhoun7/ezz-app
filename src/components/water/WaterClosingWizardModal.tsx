@@ -12,7 +12,7 @@ import {
   computeWaterAmountAgorot,
   distributeProportionally,
   parseCurrencyToAgorot,
-  roundShekelByThreshold,
+  roundWithNoDeficit,
 } from '../../utils/math';
 import {
   formatCurrency,
@@ -53,7 +53,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
   settings,
   onClosed,
 }) => {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [selectedElecCycleId, setSelectedElecCycleId] = useState<number>(
     closedElectricityCycles[0]?.id ?? 0
   );
@@ -73,6 +73,12 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
     Record<number, number>
   >({});
   const [residentDiscountStrs, setResidentDiscountStrs] = useState<
+    Record<number, string>
+  >({});
+  const [residentFundFeesAgorot, setResidentFundFeesAgorot] = useState<
+    Record<number, number>
+  >({});
+  const [residentFundFeeStrs, setResidentFundFeeStrs] = useState<
     Record<number, string>
   >({});
 
@@ -115,6 +121,14 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
         if (val) discStrs[Number(rid)] = formatCurrency(val);
       }
       setResidentDiscountStrs(discStrs);
+
+      const draftFundFees = draft?.residentFundFeesAgorot ?? {};
+      setResidentFundFeesAgorot({ ...draftFundFees });
+      const feeStrs: Record<number, string> = {};
+      for (const [rid, val] of Object.entries(draftFundFees)) {
+        if (val) feeStrs[Number(rid)] = formatCurrency(val);
+      }
+      setResidentFundFeeStrs(feeStrs);
       setError('');
     }
   }, [open, waterCycle.id]);
@@ -196,22 +210,63 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
   const remainingDiscountAgorot =
     targetBuildingDiscountAgorot - totalAllocatedDiscountAgorot;
 
-  const step3LiveTotals = useMemo(() => {
-    let totalWaterAgorot = 0;
-    let totalElecAgorot = 0;
-    let totalFinalAgorot = 0;
-    for (const res of activeCycleResidents) {
-      const rid = res.id!;
+  const totalFundFeesAgorot = Object.values(residentFundFeesAgorot).reduce(
+    (s, v) => s + (v || 0),
+    0
+  );
+
+  const liveRoundedMap = useMemo(() => {
+    const items: Array<{ id: number; rawAgorot: number }> = [];
+    let totalElec = 0;
+    for (const res of residents) {
+      if (!res.id) continue;
+      const rid = res.id;
       const cups = readingByResident.get(rid)?.consumption_thousandths ?? 0;
       const cupRate = res.exempt_from_building_discount
         ? exemptPricePerCupAgorot
         : pricePerCupAgorot;
       const waterAmt = computeWaterAmountAgorot(cups, cupRate);
       const elecAmt = residentElecMap.get(rid)?.netAmountAgorot ?? 0;
+      const fundFee = residentFundFeesAgorot[rid] ?? 0;
       const disc = residentDiscountsAgorot[rid] ?? 0;
-      const finalRounded = roundShekelByThreshold(
-        Math.max(0, waterAmt + elecAmt - disc)
-      );
+      if (cups === 0 && elecAmt === 0 && fundFee === 0 && disc === 0) continue;
+      totalElec += elecAmt;
+      items.push({
+        id: rid,
+        rawAgorot: Math.max(0, waterAmt + elecAmt + fundFee - disc),
+      });
+    }
+    const targetMin = (buildingBreakdown?.netAmountAgorot ?? 0) + totalElec + totalFundFeesAgorot;
+    return roundWithNoDeficit(items, targetMin);
+  }, [
+    residents,
+    readingByResident,
+    exemptPricePerCupAgorot,
+    pricePerCupAgorot,
+    residentElecMap,
+    residentFundFeesAgorot,
+    residentDiscountsAgorot,
+    buildingBreakdown?.netAmountAgorot,
+    totalFundFeesAgorot,
+  ]);
+
+  const step3LiveTotals = useMemo(() => {
+    let totalWaterAgorot = 0;
+    let totalElecAgorot = 0;
+    let totalFinalAgorot = 0;
+    for (const res of residents) {
+      if (!res.id) continue;
+      const rid = res.id;
+      const cups = readingByResident.get(rid)?.consumption_thousandths ?? 0;
+      const cupRate = res.exempt_from_building_discount
+        ? exemptPricePerCupAgorot
+        : pricePerCupAgorot;
+      const waterAmt = computeWaterAmountAgorot(cups, cupRate);
+      const elecAmt = residentElecMap.get(rid)?.netAmountAgorot ?? 0;
+      const fundFee = residentFundFeesAgorot[rid] ?? 0;
+      const disc = residentDiscountsAgorot[rid] ?? 0;
+      if (cups === 0 && elecAmt === 0 && fundFee === 0 && disc === 0) continue;
+      const finalRounded = liveRoundedMap.get(rid)?.finalAgorot ?? 0;
       totalWaterAgorot += waterAmt;
       totalElecAgorot += elecAmt;
       totalFinalAgorot += finalRounded;
@@ -221,7 +276,8 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
       totalWaterAgorot - totalAllocatedDiscountAgorot
     );
     const buildingFinalBillAgorot = buildingBreakdown?.netAmountAgorot ?? 0;
-    const totalRequiredBillAgorot = buildingFinalBillAgorot + totalElecAgorot;
+    const totalRequiredBillAgorot =
+      buildingFinalBillAgorot + totalElecAgorot + totalFundFeesAgorot;
     const overallDiffAgorot = totalFinalAgorot - totalRequiredBillAgorot;
     return {
       totalWaterAgorot,
@@ -233,14 +289,17 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
       totalFinalAgorot,
     };
   }, [
-    activeCycleResidents,
+    residents,
     readingByResident,
     exemptPricePerCupAgorot,
     pricePerCupAgorot,
     residentElecMap,
+    residentFundFeesAgorot,
     residentDiscountsAgorot,
+    liveRoundedMap,
     totalAllocatedDiscountAgorot,
     buildingBreakdown?.netAmountAgorot,
+    totalFundFeesAgorot,
   ]);
 
   const handleEqualDistributeDiscount = () => {
@@ -277,6 +336,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
         discountMode,
         endDate: new Date(endDateStr).toISOString(),
         residentDiscountsAgorot,
+        residentFundFeesAgorot,
       });
       onClosed();
       onClose();
@@ -291,9 +351,9 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
     <Modal
       open={open}
       onClose={onClose}
-      title={`إقفال دورة المياه — خطوة ${step} من 3`}
+      title="إقفال دورة المياه"
       headerExtra={
-        step === 3 ? (
+        step >= 3 ? (
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold tabular-nums">
             <span className="rounded-lg bg-brand-secondary-100 px-2 py-0.5 text-brand-secondary-900">
               أكواب المياه: {formatCurrency(step3LiveTotals.netWaterCupsAgorot)}{' '}
@@ -307,7 +367,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
               className={`rounded-lg px-2 py-0.5 ${
                 step3LiveTotals.overallDiffAgorot < 0
                   ? 'bg-rose-100 text-rose-800'
-                  : 'bg-emerald-100 text-emerald-800'
+                  : 'bg-brand-secondary-100 text-brand-secondary-900'
               }`}
             >
               {step3LiveTotals.overallDiffAgorot < 0
@@ -334,13 +394,42 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
       maxWidthClass="max-w-xl"
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-3 gap-1.5">
-          {[1, 2, 3].map((s) => (
-            <div
-              key={s}
-              className={`h-1.5 rounded-full ${s <= step ? 'bg-brand-secondary-700' : 'bg-slate-200'}`}
-            />
-          ))}
+        <div className="space-y-2 rounded-2xl border border-brand-secondary-200 bg-brand-secondary-50/70 p-3.5" role="progressbar" aria-label="تقدم إقفال دورة المياه" aria-valuemin={1} aria-valuemax={4} aria-valuenow={step}>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-brand-secondary-800">الخطوة {step} من 4</p>
+              <p className="mt-0.5 text-sm font-extrabold text-brand-900">
+                {step === 1
+                  ? 'ربط دورة الكهرباء'
+                  : step === 2
+                  ? 'تحديد التسعير والخصومات'
+                  : step === 3
+                  ? 'فواتير السكان والخصومات'
+                  : 'صندوق العمارة (خدمات / صيانة)'}
+              </p>
+            </div>
+            <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold tabular-nums text-brand-800">{Math.round((step / 4) * 100)}%</span>
+          </div>
+          <div className="grid grid-cols-4 gap-1.5" aria-hidden="true">
+            {[1, 2, 3, 4].map((s) => (
+              <div key={s} className={`h-1.5 rounded-full ${s <= step ? 'bg-brand-700' : 'bg-slate-200'}`} />
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-xs sm:grid-cols-3">
+          <div className="col-span-2 min-w-0 sm:col-span-1">
+            <p className="text-[10px] font-semibold text-slate-500">دورة المياه</p>
+            <p className="truncate font-bold text-brand-900">{waterCycle.title}</p>
+          </div>
+          <div className="sm:border-x sm:border-slate-100 sm:px-2">
+            <p className="text-[10px] font-semibold text-slate-500">الاستهلاك المسجل</p>
+            <p className="font-extrabold tabular-nums text-brand-secondary-900">{formatWaterCups(totalCupsThousandths)} كوب</p>
+          </div>
+          <div className="text-left sm:text-right">
+            <p className="text-[10px] font-semibold text-slate-500">دورة الكهرباء</p>
+            <p className="truncate font-bold text-brand-800">{closedElectricityCycles.find((cycle) => cycle.id === selectedElecCycleId)?.title ?? 'لم تُحدد بعد'}</p>
+          </div>
         </div>
 
         {/* STEP 1: Link Closed Electricity Cycle */}
@@ -351,7 +440,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
             </h4>
 
             {closedElectricityCycles.length === 0 ? (
-              <p className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900">
+              <p className="rounded-xl bg-accent-50 p-3 text-xs font-bold text-accent-900">
                 لا توجد دورات كهرباء مغلقة بعد. يجب إقفال دورة الكهرباء أولاً.
               </p>
             ) : (
@@ -424,7 +513,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
                     </div>
                     <div>
                       <p className="text-brand-secondary-700">خصم العمارة</p>
-                      <p className="font-bold tabular-nums text-emerald-700">
+                      <p className="font-bold tabular-nums text-brand-secondary-900">
                         {formatCurrency(buildingBreakdown.discountAgorot)}{' '}
                         {settings.currency_symbol} ({formatKwh(buildingBreakdown.discountKwhTenths)}{' '}
                         ك.و)
@@ -500,7 +589,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
               </p>
               {pricing.hasExemptResidents &&
                 exemptPricePerCupAgorot !== pricePerCupAgorot && (
-                  <p className="mt-1.5 text-xs font-bold text-amber-200 tabular-nums">
+                  <p className="mt-1.5 text-xs font-bold text-accent-200 tabular-nums">
                     سعر الكوب للمستثنى من الخصم: {formatCurrency(exemptPricePerCupAgorot)}{' '}
                     {settings.currency_symbol} / كوب
                   </p>
@@ -528,7 +617,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
             </div>
 
             {targetBuildingDiscountAgorot > 0 && (
-              <div className="flex items-center justify-between rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
+              <div className="flex items-center justify-between rounded-xl bg-accent-50 px-3 py-2 text-xs font-bold text-accent-900">
                 <span>خصم العمارة المتاح للتوزيع:</span>
                 <span className="tabular-nums">
                   المتبقي: {formatCurrency(remainingDiscountAgorot)}{' '}
@@ -562,9 +651,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
                 const elecAmt = elecBd?.netAmountAgorot ?? 0;
                 const combined = waterAmt + elecAmt;
                 const disc = residentDiscountsAgorot[rid] ?? 0;
-                const finalRounded = roundShekelByThreshold(
-                  Math.max(0, combined - disc)
-                );
+                const finalRounded = liveRoundedMap.get(rid)?.finalAgorot ?? 0;
 
                 return (
                   <div
@@ -575,7 +662,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
                       <div className="flex items-center gap-1.5">
                         <span className="text-sm font-bold text-slate-900">{res.name}</span>
                         {res.exempt_from_building_discount && (
-                          <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                          <span className="rounded-md bg-accent-100 px-1.5 py-0.5 text-[10px] font-bold text-accent-900">
                             سعر كامل (مستثنى)
                           </span>
                         )}
@@ -633,17 +720,127 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
           </div>
         )}
 
+        {/* STEP 4: BUILDING FUND FEES & EMPTY APARTMENT ALERT */}
+        {step === 4 && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-bold text-slate-900">
+                  4. صندوق العمارة (اشتراك شهري / صيانة)
+                </h4>
+                <p className="text-[11px] text-slate-500">
+                  أضف مبلغ الصندوق (مثل 100 شيكل) أو صيانة طارئة عند الحاجة.
+                </p>
+              </div>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next: Record<number, number> = {};
+                    const nextStrs: Record<number, string> = {};
+                    for (const res of residents) {
+                      if (!res.id) continue;
+                      const cups = readingByResident.get(res.id)?.consumption_thousandths ?? 0;
+                      const elec = residentElecMap.get(res.id)?.netAmountAgorot ?? 0;
+                      if (cups > 0 || elec > 0) {
+                        next[res.id] = 10000; // 100.00 ILS
+                        nextStrs[res.id] = '100.00';
+                      } else {
+                        next[res.id] = 0;
+                        nextStrs[res.id] = '';
+                      }
+                    }
+                    setResidentFundFeesAgorot(next);
+                    setResidentFundFeeStrs(nextStrs);
+                  }}
+                  className="min-h-[38px] rounded-xl bg-brand-700 px-3 text-xs font-bold text-white"
+                >
+                  تطبيق 100 للنشطين
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResidentFundFeesAgorot({});
+                    setResidentFundFeeStrs({});
+                  }}
+                  className="min-h-[38px] rounded-xl border border-slate-300 px-3 text-xs font-bold text-slate-700"
+                >
+                  تصفير الكل
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-brand-secondary-200 bg-brand-secondary-50 px-3 py-2 text-xs font-bold text-brand-secondary-900 tabular-nums">
+              إجمالي صندوق العمارة المضاف في هذه الدورة: {formatCurrency(totalFundFeesAgorot)}{' '}
+              {settings.currency_symbol}
+            </div>
+
+            <div className="space-y-2">
+              {residents.map((res) => {
+                if (!res.id) return null;
+                const rid = res.id;
+                const cups = readingByResident.get(rid)?.consumption_thousandths ?? 0;
+                const elecAmt = residentElecMap.get(rid)?.netAmountAgorot ?? 0;
+                const isInactive = cups === 0 && elecAmt === 0;
+                const feeVal = residentFundFeesAgorot[rid] ?? 0;
+                const finalRounded = liveRoundedMap.get(rid)?.finalAgorot ?? 0;
+
+                return (
+                  <div
+                    key={rid}
+                    className={`flex items-center justify-between gap-2 rounded-2xl border p-3 text-xs ${
+                      isInactive
+                        ? 'border-accent-300 bg-accent-50/70'
+                        : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-slate-900">{res.name}</p>
+                      {isInactive ? (
+                        <p className="mt-0.5 text-[11px] font-bold text-accent-900">
+                          ⚠️ لم يسجل استهلاك ماء أو كهرباء — شقة فارغة؟
+                        </p>
+                      ) : (
+                        <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                          {cups > 0 ? `${formatWaterCups(cups)} كوب` : 'بدون عداد مياه'}
+                          {elecAmt > 0 ? ` • كهرباء ${formatCurrency(elecAmt)} ${settings.currency_symbol}` : ''}
+                          {finalRounded > 0 ? ` • الإجمالي: ${formatCurrency(finalRounded)} ${settings.currency_symbol}` : ''}
+                        </p>
+                      )}
+                    </div>
+                    <div className="w-32 shrink-0">
+                      <NumericInput
+                        maxDecimals={2}
+                        placeholder="0.00"
+                        value={
+                          residentFundFeeStrs[rid] ??
+                          (feeVal ? formatCurrency(feeVal) : '')
+                        }
+                        onChange={(str) => {
+                          setResidentFundFeeStrs((p) => ({ ...p, [rid]: str }));
+                          const ag = parseCurrencyToAgorot(str) ?? 0;
+                          setResidentFundFeesAgorot((p) => ({ ...p, [rid]: ag }));
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {error && (
           <p className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">
             {error}
           </p>
         )}
 
-        <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-3">
+        <div className="sticky bottom-0 z-20 -mx-4 flex items-center justify-between gap-2 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:-mx-6 sm:px-6">
           {step > 1 ? (
             <button
               type="button"
-              onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3)}
+              onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3 | 4)}
               className="flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700"
             >
               <ArrowRight className="h-4 w-4" />
@@ -653,12 +850,12 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
             <div />
           )}
 
-          {step < 3 ? (
+          {step < 4 ? (
             <button
               type="button"
               disabled={closedElectricityCycles.length === 0 || totalCupsThousandths <= 0}
-              onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3)}
-              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-brand-secondary-700 px-5 text-sm font-bold text-white hover:bg-brand-secondary-800 disabled:opacity-40"
+              onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3 | 4)}
+              className="flex min-h-[46px] items-center gap-1 rounded-xl bg-brand-700 px-5 text-sm font-bold text-white hover:bg-brand-800 disabled:opacity-40"
             >
               <span>التالي</span>
               <ArrowLeft className="h-4 w-4" />
@@ -668,7 +865,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
               type="button"
               disabled={submitting}
               onClick={handleConfirm}
-              className="flex min-h-[48px] items-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+              className="flex min-h-[48px] items-center gap-2 rounded-xl bg-accent-400 px-5 text-sm font-extrabold text-brand-900 shadow-sm hover:bg-accent-300 disabled:opacity-50"
             >
               <Lock className="h-4 w-4" />
               <span>{submitting ? 'جارٍ الإقفال...' : 'تأكيد وإقفال دورة المياه'}</span>

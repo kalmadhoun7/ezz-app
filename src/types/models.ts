@@ -3,6 +3,30 @@ export type CycleStatus = 'OPEN' | 'CLOSED';
 export type PendingGapStatus = 'PENDING' | 'RESOLVED' | 'KEPT_AS_LOSS';
 export type InvoiceMode = 'COMPACT' | 'DETAILED';
 export type SnapshotType = 'PRE_CLOSE_ORIGINAL' | 'REOPEN_DRAFT';
+export type ResidentCategory = 'INTERNAL' | 'EXTERNAL';
+
+export type FundTransactionType = 'IN' | 'OUT';
+export type FundTransactionCategory =
+  | 'OPENING_BALANCE'
+  | 'RESIDENT_PAYMENT'
+  | 'KHALEDI_PAYMENT'
+  | 'GUARD_SALARY'
+  | 'MAINTENANCE'
+  | 'SERVICES'
+  | 'OTHER_IN'
+  | 'OTHER_OUT';
+
+export interface FundTransaction {
+  id?: number;
+  type: FundTransactionType;
+  category: FundTransactionCategory;
+  amount_agorot: number;
+  transaction_date: string;
+  notes: string;
+  linked_payment_source?: 'ELEC' | 'WATER' | null;
+  linked_payment_id?: number | null;
+  linked_cycle_id?: number | null;
+}
 
 export interface Settings {
   id: number; // Always 1
@@ -12,6 +36,8 @@ export interface Settings {
   default_invoice_mode: InvoiceMode;
   show_discount_by_default: boolean;
   water_source_electricity_user_id?: number | null;
+  fund_opening_balance_agorot?: number;
+  khaledi_opening_paid_agorot?: number;
 }
 
 export interface Meter {
@@ -29,6 +55,7 @@ export interface User {
   name: string; // unique
   whatsapp_phone: string | null;
   notes: string;
+  resident_category?: ResidentCategory;
   is_active: boolean;
   created_at: string;
 }
@@ -47,6 +74,9 @@ export interface Cycle {
   bill_curr_tenths: number | null;
   bill_kwh_tenths: number | null;
   bill_amount_agorot: number | null;
+  solar_discount_kwh_tenths?: number | null;
+  gross_bill_amount_agorot?: number | null;
+  rounding_rule_version?: 1 | 2;
   unallocated_loss_tenths: number;
   surcharge_agorot: number;
   closed_at: string | null;
@@ -85,6 +115,8 @@ export interface CycleUserAdjustment {
   user_id: number;
   discount_kwh_tenths: number;
   surcharge_agorot: number;
+  service_fee_agorot?: number;
+  rounding_adjustment_agorot?: number;
   /** Non-zero only when FINANCIAL_ONLY reallocation was applied without shifting readings yet */
   reallocation_kwh_tenths?: number;
 }
@@ -102,6 +134,7 @@ export interface CycleClosingDraft {
   billPrevTenths: number;
   billCurrTenths: number;
   billAmountAgorot: number;
+  kwhPriceAgorot?: number;
   endDate: string;
   userLossAllocations: Record<number, number>;
   transferSourceUserId: number;
@@ -109,6 +142,7 @@ export interface CycleClosingDraft {
   transferMode: 'SHIFT_READINGS' | 'FINANCIAL_ONLY';
   discountKwhTenths: number;
   userDiscountKwh: Record<number, number>;
+  userServiceFeesAgorot?: Record<number, number>;
   surchargeMode: 'RECALCULATE_RATE' | 'DISTRIBUTE_SURCHARGE';
   userSurchargesAgorot: Record<number, number>;
 }
@@ -177,8 +211,10 @@ export interface WaterCycle {
   water_cups_net_total_agorot?: number;
   /** Total required bills (building net bill + linked residents' electricity) */
   total_required_bill_agorot?: number;
-  /** Total final net amount collected from all residents (water + electricity - discounts + 0.30 rounding) */
+  /** Total final net amount collected from all residents (water + electricity + fund - discounts + rounding) */
   total_collected_final_agorot?: number;
+  /** Total building fund fees added in this cycle */
+  total_fund_fees_agorot?: number;
   /** Deficit if total_collected_final_agorot < total_required_bill_agorot */
   water_deficit_agorot?: number;
   /** Saved wizard inputs so reopening restores all discounts & settings */
@@ -192,6 +228,7 @@ export interface WaterCycleClosingDraft {
   discountMode: WaterDiscountMode;
   endDate: string;
   residentDiscountsAgorot: Record<number, number>;
+  residentFundFeesAgorot?: Record<number, number>;
 }
 
 export interface WaterReading {
@@ -214,9 +251,13 @@ export interface WaterCycleResidentAdjustment {
   /** Personal electricity consumption (tenths) & cost (agorot) pulled from linked electricity cycle */
   electricity_kwh_tenths: number;
   electricity_amount_agorot: number;
+  /** Building fund / monthly fee or emergency maintenance (agorot) */
+  fund_fee_agorot?: number;
   /** Manual discount (agorot) applied to combined total (water + electricity) */
   discount_agorot: number;
-  /** Final rounded net amount (agorot) using 0.30 threshold */
+  /** Extra rounding promotion (agorot) if safety valve adjusted to avoid deficit */
+  rounding_adjustment_agorot?: number;
+  /** Final rounded net amount (agorot) */
   final_net_amount_agorot: number;
 }
 

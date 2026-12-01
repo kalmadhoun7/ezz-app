@@ -370,7 +370,7 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
               className={`rounded-lg px-2 py-0.5 ${
                 liveTotals.overallDiffAgorot < 0
                   ? 'bg-rose-100 text-rose-800'
-                  : 'bg-emerald-100 text-emerald-800'
+                  : 'bg-brand-secondary-100 text-brand-secondary-900'
               }`}
             >
               {liveTotals.overallDiffAgorot < 0
@@ -397,7 +397,7 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
       maxWidthClass="max-w-xl"
     >
       {unlinkedClosedElecCycles.length === 0 ? (
-        <p className="py-4 text-center text-xs font-bold text-amber-800">
+        <p className="py-4 text-center text-xs font-bold text-accent-800">
           لا توجد دورات كهرباء مغلقة غير مرتبطة بدورة مياه حالياً.
         </p>
       ) : (
@@ -518,7 +518,7 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
               </div>
 
               {targetBuildingDiscountAgorot > 0 && (
-                <div className="flex items-center justify-between rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
+                <div className="flex items-center justify-between rounded-xl bg-accent-50 px-3 py-2 text-xs font-bold text-accent-900">
                   <span>
                     خصم العمارة المتاح: {formatCurrency(remainingDiscountAgorot)}{' '}
                     {settings.currency_symbol}
@@ -684,7 +684,7 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
                     setSaving(false);
                   }
                 }}
-                className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-accent-300 bg-accent-50 px-3 text-xs font-bold text-accent-900 hover:bg-accent-100"
               >
                 <RotateCcw className="h-4 w-4" />
                 <span>إعادة فتح كدورة نشطة</span>

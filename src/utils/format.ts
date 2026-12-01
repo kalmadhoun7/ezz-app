@@ -62,6 +62,24 @@ export function formatDateSlash(isoString: string): string {
 }
 
 /**
+ * Formats an ISO date string as DD/MM without year (e.g. "28/11") for SMS invoices.
+ */
+export function formatDayMonthSlash(isoString: string): string {
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return isoString;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+}
+
+/**
+ * Formats integer agorot cleanly for SMS (drops ".00" when whole shekel).
+ */
+export function formatCurrencyCompact(agorot: number): string {
+  const s = formatCurrency(agorot);
+  return s.endsWith('.00') ? s.slice(0, -3) : s;
+}
+
+/**
  * Returns local datetime-local input value (YYYY-MM-DDTHH:mm) for an ISO string or now.
  */
 export function toDateTimeLocalValue(isoString?: string): string {

@@ -29,6 +29,7 @@ import { Modal } from '../common/Modal';
 import { PreShiftAuditModal } from './PreShiftAuditModal';
 import { FinalCycleViewModal } from './FinalCycleViewModal';
 import { AddPastCycleModal } from './AddPastCycleModal';
+import { EditReadingModal } from '../readings/EditReadingModal';
 import type { Cycle, Meter, PendingGap, Reading, Settings, User } from '../../types/models';
 
 interface CyclesTabProps {
@@ -42,6 +43,7 @@ interface CyclesTabProps {
   settings: Settings;
   onOpenCycleClick: () => void;
   onStartClosingWizard?: () => void;
+  onAddForUser?: (userId: number) => void;
 }
 
 export const CyclesTab: React.FC<CyclesTabProps> = ({
@@ -65,6 +67,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
   const [editingClosedCycle, setEditingClosedCycle] = useState<Cycle | null>(null);
   const [reopenError, setReopenError] = useState('');
   const [showScanResults, setShowScanResults] = useState(false);
+  const [editingReading, setEditingReading] = useState<Reading | null>(null);
   const [editingCycle, setEditingCycle] = useState<Cycle | null>(null);
   const [editTitleStr, setEditTitleStr] = useState('');
   const [editTitleErr, setEditTitleErr] = useState('');
@@ -160,6 +163,8 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
   };
 
   const totalConsumption = readings.reduce((s, r) => s + r.consumption_tenths, 0);
+  const coveredUsers = new Set(readings.map((reading) => reading.user_id)).size;
+  const readingProgress = users.length ? Math.min(100, Math.round(coveredUsers / users.length * 100)) : 0;
 
   const handleResolveGap = async (gapId: number) => {
     const uid = assignUserId || users[0]?.id;
@@ -169,46 +174,60 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      <header className="px-1"><h1 className="text-xl font-extrabold text-brand-900">دورات الكهرباء</h1><p className="mt-1 text-xs text-slate-500">الدورة الحالية وسجل الدورات السابقة</p></header>
+    <div className="space-y-6 pb-4">
+      <header className="px-1 pt-1">
+        <p className="text-xs font-bold text-brand-600">إدارة الكهرباء</p>
+        <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight text-brand-900">الدورات</h1>
+        <p className="mt-1 text-xs text-slate-500">تابع الدورة الحالية وراجع سجل الدورات المغلقة.</p>
+      </header>
       {/* Active Cycle */}
       {openCycle ? (
-        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between">
+        <section className="space-y-3 rounded-3xl border border-brand-100 bg-white p-3.5 shadow-sm shadow-brand-900/[0.04] sm:p-4">
+          <div className="flex flex-col gap-3 rounded-2xl bg-brand-700 p-4 text-white sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                الدورة النشطة
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-brand-secondary-300/20 px-2.5 py-1 text-[11px] font-bold text-brand-secondary-200">
+                  الدورة النشطة
+                </span>
+                {activeMainMeter && <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white/75">{activeMainMeter.name}</span>}
+              </div>
               <div className="mt-1 flex items-center gap-1.5">
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-lg font-extrabold text-white">
                   {openCycle.title}
                 </h2>
                 <button
                   type="button"
                   aria-label="تعديل اسم الدورة"
                   onClick={() => openEditTitle(openCycle)}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-brand-700"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <p className="text-xs text-slate-500">
+              <p className="mt-1 text-xs text-white/65">
                 بدأت في {formatDateAr(openCycle.start_date)} • سعر الكيلو:{' '}
                 {formatCurrency(openCycle.kwh_price_agorot)} {settings.currency_symbol}
               </p>
             </div>
-            <div className="text-left">
-              <p className="text-xs text-slate-500">السحب المسجل</p>
-              <p className="text-base font-bold tabular-nums text-brand-700">
+            <div className="shrink-0 rounded-xl border border-white/10 bg-white/[0.07] px-3 py-2 text-left">
+              <p className="text-[10px] text-white/60">السحب المسجل</p>
+              <p className="mt-0.5 text-base font-extrabold tabular-nums text-accent-300">
                 {formatKwh(totalConsumption)} ك.و
               </p>
             </div>
           </div>
 
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">القراءة الافتتاحية</p><p className="mt-1 font-extrabold tabular-nums text-brand-900">{formatKwh(openCycle.opening_reading_tenths)} ك.و.س</p></div>
+            <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">آخر قراءة رئيسية</p><p className="mt-1 font-extrabold tabular-nums text-brand-900">{formatKwh(lastMainCurr)} ك.و.س</p></div>
+            <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">تغطية المستخدمين</p><p className="mt-1 font-extrabold text-brand-900">{coveredUsers} من {users.length} · {readingProgress}%</p><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-secondary-200"><div className="h-full rounded-full bg-accent-400" style={{ width: `${readingProgress}%` }} /></div></div>
+            <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">الفجوات المعلّقة</p><p className={`mt-1 font-extrabold ${pendingGaps.length ? 'text-accent-700' : 'text-brand-900'}`}>{pendingGaps.length}</p></div>
+          </div>
+
           <button
             type="button"
             onClick={onStartClosingWizard}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white transition hover:bg-slate-800"
+            className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-accent-400 px-4 text-sm font-extrabold text-brand-900 shadow-sm transition hover:bg-accent-300"
           >
             <Lock className="h-4 w-4" />
             <span>إقفال الدورة ومطابقة الفاتورة</span>
@@ -217,7 +236,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
           <button
             type="button"
             onClick={() => setShowScanResults((v) => !v)}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-brand-300 bg-brand-50 px-4 text-xs font-bold text-brand-900 transition hover:bg-brand-100"
+            className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-brand-secondary-200 bg-brand-secondary-50 px-4 text-xs font-bold text-brand-800 transition hover:bg-brand-secondary-100"
           >
             <SearchCheck className="h-4 w-4" />
             <span>
@@ -299,19 +318,19 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                   return (
                     <div
                       key={item.key}
-                      className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs"
+                      className="space-y-2 rounded-xl border border-accent-200 bg-accent-50 p-3 text-xs"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <span className="inline-block rounded-md bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-950">
+                          <span className="inline-block rounded-md bg-accent-200/70 px-1.5 py-0.5 text-[10px] font-bold text-accent-950">
                             فجوة غير مسجلة بين القراءات
                           </span>
-                          <p className="mt-1 font-bold tabular-nums text-amber-950">
+                          <p className="mt-1 font-bold tabular-nums text-accent-950">
                             {formatKwh(item.amountTenths)} ك.و ({formatKwh(item.fromTenths)}{' '}
                             ← {formatKwh(item.toTenths)})
                           </p>
                           {(prevU || nextU) && (
-                            <p className="text-[11px] text-amber-800">
+                            <p className="text-[11px] text-accent-800">
                               {prevU ? `بعد: ${prevU}` : ''}
                               {prevU && nextU ? ' • ' : ''}
                               {nextU ? `قبل: ${nextU}` : ''}
@@ -325,18 +344,18 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                               assigningInternalKey === item.key ? null : item.key
                             )
                           }
-                          className="min-h-[44px] rounded-xl bg-amber-600 px-3 text-xs font-bold text-white hover:bg-amber-700"
+                          className="min-h-[44px] rounded-xl bg-accent-600 px-3 text-xs font-bold text-white hover:bg-accent-700"
                         >
                           إسناد لمستخدم
                         </button>
                       </div>
 
                       {assigningInternalKey === item.key && users.length > 0 && (
-                        <div className="flex gap-2 border-t border-amber-200 pt-2">
+                        <div className="flex gap-2 border-t border-accent-200 pt-2">
                           <select
                             value={assignUserId || users[0].id}
                             onChange={(e) => setAssignUserId(Number(e.target.value))}
-                            className="min-h-[44px] flex-1 rounded-xl border border-amber-300 bg-white px-3 text-sm font-semibold text-slate-900"
+                            className="min-h-[44px] flex-1 rounded-xl border border-accent-300 bg-white px-3 text-sm font-semibold text-slate-900"
                           >
                             {users.map((u) => (
                               <option key={u.id} value={u.id}>
@@ -366,10 +385,10 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
               )}
             </div>
           )}
-        </div>
+        </section>
       ) : (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-center space-y-3">
-          <p className="text-sm font-bold text-slate-700">
+        <div className="space-y-3 rounded-3xl border border-dashed border-brand-200 bg-white p-7 text-center shadow-sm">
+          <p className="text-base font-extrabold text-brand-900">
             لا توجد دورة مفتوحة حالياً
           </p>
           <button
@@ -383,12 +402,20 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
         </div>
       )}
 
+      {/* Open cycle readings moved to AddReadingTab */}
+
       {/* Pending Gaps */}
       {openCycle && (
-        <div className="space-y-2.5">
-          <h3 className="text-sm font-bold text-slate-800">
-            الفجوات المعلقة ({pendingGaps.length})
-          </h3>
+        <section className="space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <div>
+              <h3 className="text-base font-extrabold text-brand-900">الفجوات المعلقة</h3>
+              <p className="mt-0.5 text-xs text-slate-500">عناصر تحتاج مراجعة قبل إقفال الدورة</p>
+            </div>
+            <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums ${pendingGaps.length ? 'bg-accent-100 text-brand-900' : 'bg-brand-secondary-100 text-brand-secondary-900'}`}>
+              {pendingGaps.length}
+            </span>
+          </div>
           {pendingGaps.length === 0 ? (
             <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs font-semibold text-emerald-800">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -399,17 +426,17 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
               {pendingGaps.map((g) => (
                 <div
                   key={g.id}
-                  className="space-y-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5"
+                  className="space-y-2.5 rounded-2xl border border-accent-200 bg-accent-50 p-3.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-accent-600" />
                       <div>
-                        <p className="text-sm font-bold tabular-nums text-amber-950">
+                        <p className="text-sm font-bold tabular-nums text-accent-950">
                           فجوة {formatKwh(g.gap_tenths)} ك.و ({formatKwh(g.from_reading_tenths)}{' '}
                           ← {formatKwh(g.to_reading_tenths)})
                         </p>
-                        <p className="text-[11px] text-amber-800">
+                        <p className="text-[11px] text-accent-800">
                           اكتُشفت في {formatDateTimeAr(g.detected_at)}
                         </p>
                       </div>
@@ -419,18 +446,18 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                       onClick={() =>
                         setAssigningGapId(assigningGapId === g.id ? null : g.id!)
                       }
-                      className="min-h-[44px] rounded-xl bg-amber-600 px-3 text-xs font-bold text-white hover:bg-amber-700"
+                      className="min-h-[44px] rounded-xl bg-accent-600 px-3 text-xs font-bold text-white hover:bg-accent-700"
                     >
                       إسناد لمستخدم
                     </button>
                   </div>
 
                   {assigningGapId === g.id && users.length > 0 && (
-                    <div className="flex gap-2 border-t border-amber-200 pt-2.5">
+                    <div className="flex gap-2 border-t border-accent-200 pt-2.5">
                       <select
                         value={assignUserId || users[0].id}
                         onChange={(e) => setAssignUserId(Number(e.target.value))}
-                        className="min-h-[44px] flex-1 rounded-xl border border-amber-300 bg-white px-3 text-sm font-semibold text-slate-900"
+                        className="min-h-[44px] flex-1 rounded-xl border border-accent-300 bg-white px-3 text-sm font-semibold text-slate-900"
                       >
                         {users.map((u) => (
                           <option key={u.id} value={u.id}>
@@ -452,15 +479,16 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
               ))}
             </div>
           )}
-        </div>
+        </section>
       )}
 
       {/* Closed Cycles Archive */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-slate-800">
-            أرشيف الدورات المغلقة ({closedCycles.length})
-          </h3>
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-2 px-1">
+          <div>
+            <h3 className="text-base font-extrabold text-brand-900">أرشيف الدورات</h3>
+            <p className="mt-0.5 text-xs text-slate-500">{cycleSearch.trim() ? `${filteredClosedCycles.length} من ${closedCycles.length} دورة` : `${closedCycles.length} دورة مغلقة`}</p>
+          </div>
           <button
             type="button"
             onClick={() => setPastCycleModalOpen(true)}
@@ -470,15 +498,15 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
             <span>إضافة دورة سابقة</span>
           </button>
         </div>
-        {closedCycles.length > 0 && <label className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3"><Search className="h-4 w-4 shrink-0 text-slate-400" /><input aria-label="البحث في الدورات المغلقة" value={cycleSearch} onChange={(event) => setCycleSearch(event.target.value)} placeholder="ابحث عن دورة بالاسم أو التاريخ" className="min-h-10 w-full border-0 bg-transparent text-sm outline-none" /></label>}
+        {closedCycles.length > 0 && <label className="flex min-h-12 items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 shadow-sm"><Search className="h-4 w-4 shrink-0 text-slate-400" /><input aria-label="البحث في الدورات المغلقة" value={cycleSearch} onChange={(event) => setCycleSearch(event.target.value)} placeholder="ابحث بالاسم أو التاريخ" className="min-h-10 w-full border-0 bg-transparent text-sm outline-none" /></label>}
         {reopenError && (
           <p className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">
             {reopenError}
           </p>
         )}
         {extraOpenCycles.length > 0 && (
-          <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-3.5">
-            <h3 className="text-xs font-bold text-amber-900">
+          <div className="space-y-2 rounded-2xl border border-accent-300 bg-accent-50 p-3.5">
+            <h3 className="text-xs font-bold text-accent-900">
               دورات كهرباء مفتوحة إضافية ({extraOpenCycles.length})
             </h3>
             {extraOpenCycles.map((ec) => (
@@ -508,14 +536,14 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
         )}
         {filteredClosedCycles.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500">
-            لا توجد دورات مغلقة بعد.
+            {cycleSearch.trim() ? 'لا توجد دورات تطابق البحث.' : 'لا توجد دورات مغلقة بعد.'}
           </div>
         ) : (
           <div className="space-y-2">
             {filteredClosedCycles.map((c) => (
               <div
                 key={c.id}
-                className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs"
+                className="space-y-3 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-brand-900/[0.03]"
               >
                 <div className="flex items-center justify-between">
                   <div>
@@ -606,7 +634,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
             ))}
           </div>
         )}
-      </div>
+      </section>
 
       <PreShiftAuditModal
         cycleId={auditCycleId}
@@ -674,6 +702,12 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
           </div>
         </form>
       </Modal>
+      <EditReadingModal
+        reading={editingReading}
+        users={users}
+        onClose={() => setEditingReading(null)}
+        onSaved={() => setEditingReading(null)}
+      />
     </div>
   );
 };

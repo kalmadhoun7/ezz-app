@@ -1,12 +1,20 @@
 import { db } from './database';
 import { getSettings } from './settingsService';
+import { removePaymentFromFund, syncPaymentToFund } from './fundService';
 import {
   computeAmountAgorot,
   computePricePerCupAgorot,
   computeWaterAmountAgorot,
   roundShekelByThreshold,
+  roundWithNoDeficit,
 } from '../utils/math';
-import { formatCurrency, formatDateSlash, formatKwh, formatWaterCups } from '../utils/format';
+import {
+  formatCurrencyCompact,
+  formatDateSlash,
+  formatDayMonthSlash,
+  formatKwh,
+  formatWaterCups,
+} from '../utils/format';
 import type {
   Settings,
   WaterCycle,
@@ -513,6 +521,8 @@ export async function executeCloseWaterCycle(input: {
   endDate: string;
   /** Manual discount in agorot per water resident */
   residentDiscountsAgorot: Record<number, number>;
+  /** Building fund fee (monthly 100 ILS / maintenance) in agorot per resident */
+  residentFundFeesAgorot?: Record<number, number>;
 }): Promise<{ nextWaterCycleId: number }> {
   return db.transaction(
     'rw',
@@ -578,7 +588,17 @@ export async function executeCloseWaterCycle(input: {
       let totalWaterBeforeDiscount = 0;
       let totalManualDiscount = 0;
       let totalResidentsElecAgorot = 0;
-      let totalCollectedFinalAgorot = 0;
+      let totalFundFeesAgorot = 0;
+
+      const pendingItems: Array<{
+        residentId: number;
+        waterAmount: number;
+        elecKwh: number;
+        elecAmount: number;
+        fundFee: number;
+        manualDiscount: number;
+        combinedBeforeRound: number;
+      }> = [];
 
       for (const res of residents) {
         if (!res.id) continue;
@@ -601,32 +621,62 @@ export async function executeCloseWaterCycle(input: {
           : pricing.standardPricePerCupAgorot;
         const waterAmount = computeWaterAmountAgorot(cups, cupPriceForRes);
         const manualDiscount = input.residentDiscountsAgorot[res.id] ?? 0;
+        const fundFee = input.residentFundFeesAgorot?.[res.id] ?? 0;
 
-        if (cups === 0 && elecAmount === 0 && manualDiscount === 0) continue;
+        if (cups === 0 && elecAmount === 0 && manualDiscount === 0 && fundFee === 0) continue;
 
         totalWaterBeforeDiscount += waterAmount;
         totalManualDiscount += manualDiscount;
         totalResidentsElecAgorot += elecAmount;
+        totalFundFeesAgorot += fundFee;
 
-        const combinedBeforeRound = Math.max(0, waterAmount + elecAmount - manualDiscount);
-        const finalNet = roundShekelByThreshold(combinedBeforeRound);
+        const combinedBeforeRound = Math.max(
+          0,
+          waterAmount + elecAmount + fundFee - manualDiscount
+        );
+        pendingItems.push({
+          residentId: res.id,
+          waterAmount,
+          elecKwh,
+          elecAmount,
+          fundFee,
+          manualDiscount,
+          combinedBeforeRound,
+        });
+      }
+
+      const buildingNetBill = buildingBreakdown.netAmountAgorot;
+      const totalRequiredBill = buildingNetBill + totalResidentsElecAgorot;
+      const roundedMap = roundWithNoDeficit(
+        pendingItems.map((i) => ({ id: i.residentId, rawAgorot: i.combinedBeforeRound })),
+        totalRequiredBill + totalFundFeesAgorot
+      );
+
+      let totalCollectedFinalAgorot = 0;
+      for (const item of pendingItems) {
+        const rounded = roundedMap.get(item.residentId);
+        const finalNet = rounded?.finalAgorot ?? 0;
+        const roundingAdj = rounded?.extraAdjustmentAgorot ?? 0;
         totalCollectedFinalAgorot += finalNet;
 
         await db.water_cycle_adjustments.add({
           water_cycle_id: input.waterCycleId,
-          resident_id: res.id,
-          water_amount_agorot: waterAmount,
-          electricity_kwh_tenths: elecKwh,
-          electricity_amount_agorot: elecAmount,
-          discount_agorot: manualDiscount,
+          resident_id: item.residentId,
+          water_amount_agorot: item.waterAmount,
+          electricity_kwh_tenths: item.elecKwh,
+          electricity_amount_agorot: item.elecAmount,
+          fund_fee_agorot: item.fundFee,
+          discount_agorot: item.manualDiscount,
+          rounding_adjustment_agorot: roundingAdj,
           final_net_amount_agorot: finalNet,
         });
       }
 
       const waterCupsNetTotal = Math.max(0, totalWaterBeforeDiscount - totalManualDiscount);
-      const buildingNetBill = buildingBreakdown.netAmountAgorot;
-      const totalRequiredBill = buildingNetBill + totalResidentsElecAgorot;
-      const waterDeficit = Math.max(0, totalRequiredBill - totalCollectedFinalAgorot);
+      const waterDeficit = Math.max(
+        0,
+        totalRequiredBill + totalFundFeesAgorot - totalCollectedFinalAgorot
+      );
 
       const closedTitle = `دورة مياه "${formatDateSlash(wCycle.start_date)} - ${formatDateSlash(input.endDate)}"`;
       await db.water_cycles.update(input.waterCycleId, {
@@ -645,6 +695,7 @@ export async function executeCloseWaterCycle(input: {
         water_cups_net_total_agorot: waterCupsNetTotal,
         total_required_bill_agorot: totalRequiredBill,
         total_collected_final_agorot: totalCollectedFinalAgorot,
+        total_fund_fees_agorot: totalFundFeesAgorot,
         water_deficit_agorot: waterDeficit,
         closing_draft: {
           linkedElectricityCycleId: input.linkedElectricityCycleId,
@@ -652,6 +703,7 @@ export async function executeCloseWaterCycle(input: {
           discountMode: input.discountMode,
           endDate: input.endDate,
           residentDiscountsAgorot: { ...input.residentDiscountsAgorot },
+          residentFundFeesAgorot: { ...(input.residentFundFeesAgorot ?? {}) },
         },
         closed_at: new Date().toISOString(),
       });
@@ -1220,16 +1272,24 @@ export async function getWaterResidentFinancialSummary(
 
   if (resident.linked_electricity_user_id) {
     const uid = resident.linked_electricity_user_id;
-    const [eCycles, ePayments] = await Promise.all([
+    const [eCycles, ePayments, eAdjs] = await Promise.all([
       db.cycles.where('status').equals('CLOSED').toArray(),
       db.payments.where('user_id').equals(uid).toArray(),
+      db.cycle_user_adjustments.where('user_id').equals(uid).toArray(),
     ]);
+    const adjByCycle = new Map(eAdjs.map((a) => [a.cycle_id, a]));
     totalPaidAgorot += ePayments.reduce((s, p) => s + p.amount_agorot, 0);
 
     for (const ec of eCycles) {
       if (ec.id && !coveredElecCycleIds.has(ec.id)) {
         const eb = await getElectricityUserCycleBreakdown(ec.id, uid);
-        closedDueAgorot += roundShekelByThreshold(eb.netAmountAgorot);
+        const adj = adjByCycle.get(ec.id);
+        const serviceFee = adj?.service_fee_agorot ?? 0;
+        const roundingAdj = adj?.rounding_adjustment_agorot ?? 0;
+        const inclusive = ec.rounding_rule_version === 2;
+        closedDueAgorot +=
+          roundShekelByThreshold(eb.netAmountAgorot + serviceFee, inclusive) +
+          roundingAdj;
       }
     }
   }
@@ -1252,14 +1312,27 @@ export async function addWaterPayment(input: {
   if (input.amount_agorot <= 0) {
     throw new Error('مبلغ الدفعة يجب أن يكون أكبر من صفر');
   }
-  const id = await db.water_payments.add({
-    resident_id: input.resident_id,
-    water_cycle_id: input.water_cycle_id ?? null,
-    amount_agorot: input.amount_agorot,
-    payment_date: input.payment_date || new Date().toISOString(),
-    notes: input.notes?.trim() || '',
+  const paymentDate = input.payment_date || new Date().toISOString();
+  const notes = input.notes?.trim() || '';
+  return db.transaction('rw', [db.water_payments, db.fund_transactions, db.water_residents], async () => {
+    const id = (await db.water_payments.add({
+      resident_id: input.resident_id,
+      water_cycle_id: input.water_cycle_id ?? null,
+      amount_agorot: input.amount_agorot,
+      payment_date: paymentDate,
+      notes,
+    })) as number;
+    const res = await db.water_residents.get(input.resident_id);
+    await syncPaymentToFund({
+      source: 'WATER',
+      paymentId: id,
+      amountAgorot: input.amount_agorot,
+      paymentDate,
+      personName: res?.name ?? 'ساكن',
+      notes,
+    });
+    return id;
   });
-  return id as number;
 }
 
 export async function getWaterPayments(residentId: number): Promise<WaterPayment[]> {
@@ -1274,15 +1347,32 @@ export async function updateWaterPayment(
   if (updates.amount_agorot <= 0) {
     throw new Error('مبلغ الدفعة يجب أن يكون أكبر من صفر');
   }
-  await db.water_payments.update(paymentId, {
-    amount_agorot: updates.amount_agorot,
-    payment_date: updates.payment_date,
-    notes: updates.notes.trim(),
+  await db.transaction('rw', [db.water_payments, db.fund_transactions, db.water_residents], async () => {
+    const existing = await db.water_payments.get(paymentId);
+    await db.water_payments.update(paymentId, {
+      amount_agorot: updates.amount_agorot,
+      payment_date: updates.payment_date,
+      notes: updates.notes.trim(),
+    });
+    if (existing) {
+      const res = await db.water_residents.get(existing.resident_id);
+      await syncPaymentToFund({
+        source: 'WATER',
+        paymentId,
+        amountAgorot: updates.amount_agorot,
+        paymentDate: updates.payment_date,
+        personName: res?.name ?? 'ساكن',
+        notes: updates.notes.trim(),
+      });
+    }
   });
 }
 
 export async function deleteWaterPayment(paymentId: number): Promise<void> {
-  await db.water_payments.delete(paymentId);
+  await db.transaction('rw', [db.water_payments, db.fund_transactions], async () => {
+    await db.water_payments.delete(paymentId);
+    await removePaymentFromFund('WATER', paymentId);
+  });
 }
 
 export interface WaterCycleReportRow {
@@ -1295,6 +1385,7 @@ export interface WaterCycleReportRow {
   waterAmountAgorot: number;
   electricityKwhTenths: number;
   electricityAmountAgorot: number;
+  fundFeeAgorot: number;
   discountAgorot: number;
   finalNetAmountAgorot: number;
   cumulativeBalanceAgorot: number;
@@ -1336,6 +1427,7 @@ export async function getWaterCycleReport(waterCycleId: number): Promise<{
       waterAmountAgorot: adj?.water_amount_agorot ?? 0,
       electricityKwhTenths: adj?.electricity_kwh_tenths ?? 0,
       electricityAmountAgorot: adj?.electricity_amount_agorot ?? 0,
+      fundFeeAgorot: adj?.fund_fee_agorot ?? 0,
       discountAgorot: adj?.discount_agorot ?? 0,
       finalNetAmountAgorot: adj?.final_net_amount_agorot ?? 0,
       cumulativeBalanceAgorot: summary.balanceDueAgorot,
@@ -1346,78 +1438,95 @@ export async function getWaterCycleReport(waterCycleId: number): Promise<{
   return { cycle, rows, readings };
 }
 
+export interface WaterSmsOptions {
+  showReadings?: boolean;
+  showConsumption?: boolean;
+  showExternalElec?: boolean;
+  showFundFee?: boolean;
+  showDiscount?: boolean;
+  showPreviousBalance?: boolean;
+}
+
 export function buildWaterInvoiceMessage(params: {
   row: WaterCycleReportRow;
   cycle: WaterCycle;
   settings: Settings;
-  mode: 'COMPACT' | 'DETAILED';
-  showDiscount: boolean;
+  mode?: 'COMPACT' | 'DETAILED';
+  showDiscount?: boolean;
   showReadings?: boolean;
   showExternalElec?: boolean;
+  options?: WaterSmsOptions;
 }): string {
-  const { row, cycle, settings, mode, showDiscount, showReadings, showExternalElec } = params;
-  const cur = settings.currency_symbol;
-  const lines: string[] = [
-    `فاتورة المياه${
-      (mode === 'DETAILED' || showExternalElec) && row.electricityAmountAgorot > 0
-        ? ' والكهرباء'
-        : ''
-    } — ${row.residentName}`,
-    cycle.title,
-  ];
+  const { row, cycle, mode, options } = params;
+  const showReadings = options?.showReadings ?? params.showReadings ?? false;
+  const showConsumption = options?.showConsumption ?? true;
+  const showExternalElec =
+    options?.showExternalElec ?? (mode === 'DETAILED' || (params.showExternalElec ?? false));
+  const showFundFee = options?.showFundFee ?? true;
+  const showDiscount = options?.showDiscount ?? params.showDiscount ?? false;
+  const showPreviousBalance = options?.showPreviousBalance ?? (mode === 'DETAILED');
 
-  if (showReadings) {
+  const dateLabel = cycle.end_date
+    ? formatDayMonthSlash(cycle.end_date)
+    : formatDayMonthSlash(cycle.start_date);
+
+  const lines: string[] = [row.residentName, `دورة ${dateLabel}`];
+
+  if (showReadings && row.cupsThousandths > 0) {
     lines.push(
-      `القراءة: ${formatWaterCups(row.prevReadingThousandths)} ← ${formatWaterCups(
+      `القراءة: ${formatWaterCups(row.prevReadingThousandths)} - ${formatWaterCups(
         row.currReadingThousandths
       )}`
     );
   }
 
-  if (mode === 'COMPACT') {
-    lines.push(`عدد الأكواب: ${formatWaterCups(row.cupsThousandths)} كوب`);
-    if (showExternalElec && row.electricityAmountAgorot > 0) {
+  if (row.waterAmountAgorot > 0 || row.cupsThousandths > 0) {
+    const waterCost = formatCurrencyCompact(row.waterAmountAgorot);
+    if (showConsumption && row.cupsThousandths > 0) {
       lines.push(
-        `سحب الكهرباء: ${formatKwh(row.electricityKwhTenths)} ك.و = ${formatCurrency(
-          row.electricityAmountAgorot
-        )} ${cur}`
+        `المياه: ${formatWaterCups(row.cupsThousandths)} كوب ${waterCost} ش`
       );
+    } else if (row.waterAmountAgorot > 0) {
+      lines.push(`المياه: ${waterCost} ش`);
     }
-    lines.push(`المستحق للدورة: ${formatCurrency(row.finalNetAmountAgorot)} ${cur}`);
-    return lines.join('\n');
   }
 
-  lines.push(
-    `سحب المياه: ${formatWaterCups(row.cupsThousandths)} كوب × ${formatCurrency(
-      cycle.price_per_cup_agorot
-    )} ${cur} = ${formatCurrency(row.waterAmountAgorot)} ${cur}`
-  );
-  if (row.electricityAmountAgorot > 0) {
-    lines.push(
-      `سحب الكهرباء: ${formatKwh(row.electricityKwhTenths)} ك.و = ${formatCurrency(
-        row.electricityAmountAgorot
-      )} ${cur}`
-    );
+  if (showExternalElec && row.electricityAmountAgorot > 0) {
+    const elecCost = formatCurrencyCompact(row.electricityAmountAgorot);
+    if (showConsumption && row.electricityKwhTenths > 0) {
+      lines.push(
+        `الكهرباء: ${formatKwh(row.electricityKwhTenths)} ك.و ${elecCost} ش`
+      );
+    } else {
+      lines.push(`الكهرباء: ${elecCost} ش`);
+    }
   }
+
+  if (showFundFee && row.fundFeeAgorot > 0) {
+    lines.push(`صندوق العمارة: ${formatCurrencyCompact(row.fundFeeAgorot)} ش`);
+  }
+
   if (showDiscount && row.discountAgorot > 0) {
-    lines.push(`الخصم: ${formatCurrency(row.discountAgorot)} ${cur}`);
+    lines.push(`خصم: -${formatCurrencyCompact(row.discountAgorot)} ش`);
   }
 
-  lines.push(`المستحق للدورة: ${formatCurrency(row.finalNetAmountAgorot)} ${cur}`);
+  lines.push(`المستحق: ${formatCurrencyCompact(row.finalNetAmountAgorot)} ش`);
 
-  const isClosed = cycle.status === 'CLOSED';
-  const prevCarry = isClosed
-    ? row.cumulativeBalanceAgorot - row.finalNetAmountAgorot
-    : row.cumulativeBalanceAgorot;
-  const totalDue = prevCarry + row.finalNetAmountAgorot;
+  if (showPreviousBalance) {
+    const isClosed = cycle.status === 'CLOSED';
+    const prevCarry = isClosed
+      ? row.cumulativeBalanceAgorot - row.finalNetAmountAgorot
+      : row.cumulativeBalanceAgorot;
+    const totalDue = prevCarry + row.finalNetAmountAgorot;
 
-  if (prevCarry !== 0) {
-    lines.push(
-      prevCarry > 0
-        ? `مبلغ سابق مرحّل: ${formatCurrency(prevCarry)} ${cur}`
-        : `رصيد دائن سابق: ${formatCurrency(Math.abs(prevCarry))} ${cur}`
-    );
-    lines.push(`الإجمالي المطلوب: ${formatCurrency(totalDue)} ${cur}`);
+    if (prevCarry !== 0) {
+      lines.push(
+        prevCarry > 0
+          ? `رصيد سابق: ${formatCurrencyCompact(prevCarry)} ش`
+          : `رصيد دائن: ${formatCurrencyCompact(Math.abs(prevCarry))} ش`
+      );
+      lines.push(`الإجمالي: ${formatCurrencyCompact(totalDue)} ش`);
+    }
   }
 
   return lines.join('\n');

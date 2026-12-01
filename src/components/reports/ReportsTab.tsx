@@ -65,17 +65,37 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
 }) => {
   const [queryMode, setQueryMode] = useState<'cycle' | 'range' | 'statement'>('cycle');
 
-  // Share template controls (FR-28)
-  const [invoiceMode, setInvoiceMode] = useState<'COMPACT' | 'DETAILED'>(
-    settings.default_invoice_mode
-  );
-  const [showDiscount, setShowDiscount] = useState(settings.show_discount_by_default);
-  const [showCycleBillDetails, setShowCycleBillDetails] = useState(false);
+  // Flexible report checkboxes (persisted in localStorage)
+  const [cols, setCols] = useState(() => {
+    try {
+      const saved = localStorage.getItem('sml_elec_report_cols_v1');
+      if (saved) return JSON.parse(saved);
+    } catch { /* ignore */ }
+    return {
+      showCycleBillDetails: false,
+      showConsumption: settings.default_invoice_mode === 'DETAILED',
+      showUnitPrice: false,
+      showServiceFee: true,
+      showDiscount: settings.show_discount_by_default,
+      showGrossAmount: false,
+      showPreviousBalance: settings.default_invoice_mode === 'DETAILED',
+      showCycleSummary: true,
+    };
+  });
+  const toggleCol = (key: keyof typeof cols) => {
+    setCols((prev: typeof cols) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try { localStorage.setItem('sml_elec_report_cols_v1', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const [stmtShowPayments, setStmtShowPayments] = useState(true);
+  const [stmtShowRunningBal, setStmtShowRunningBal] = useState(true);
   const [copiedUserId, setCopiedUserId] = useState<number | null>(null);
 
-  // Mode 1: Cycle / Date Range
+  // Mode 1: Cycle / Date Range (default to latest CLOSED cycle)
   const [selectedCycleId, setSelectedCycleId] = useState<number | ''>(
-    cycles[0]?.id ?? ''
+    () => cycles.find((c) => c.status === 'CLOSED')?.id ?? cycles[0]?.id ?? ''
   );
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -106,7 +126,9 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
 
   useEffect(() => {
     if (cycles.length > 0 && selectedCycleId === '') {
-      setSelectedCycleId(cycles[0].id!);
+      setSelectedCycleId(
+        cycles.find((c) => c.status === 'CLOSED')?.id ?? cycles[0].id!
+      );
     }
   }, [cycles, selectedCycleId]);
 
@@ -216,16 +238,24 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       linkedWaterCycle?.status === 'CLOSED' &&
       linkedWaterCycle.total_collected_final_agorot !== undefined;
 
+    const actualElecInWaterCycleAgorot = hasClosedWaterCycle
+      ? Math.max(
+          0,
+          (linkedWaterCycle!.total_required_bill_agorot ?? 0) -
+            (linkedWaterCycle!.building_net_bill_agorot ?? 0)
+        )
+      : internalElecTotalAgorot;
+
     const internalWaterTotalAgorot = hasClosedWaterCycle
       ? Math.max(
           0,
-          (linkedWaterCycle!.total_collected_final_agorot ?? 0) - internalElecTotalAgorot
+          (linkedWaterCycle!.total_collected_final_agorot ?? 0) -
+            actualElecInWaterCycleAgorot
         )
       : buildingElecRow?.netAmountAgorot ?? 0;
 
-    const totalCollectedAgorot = hasClosedWaterCycle
-      ? externalTotalAgorot + (linkedWaterCycle!.total_collected_final_agorot ?? 0)
-      : externalTotalAgorot + internalElecTotalAgorot + internalWaterTotalAgorot;
+    const totalCollectedAgorot =
+      externalTotalAgorot + internalElecTotalAgorot + internalWaterTotalAgorot;
 
     const distributorBillAgorot =
       activeCycleObj?.bill_amount_agorot ??
@@ -283,10 +313,15 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       cycleTitle: activeCycleObj?.title ?? 'تقرير الفترة',
       startDate: activeCycleObj?.start_date ?? new Date().toISOString(),
       endDate: activeCycleObj?.end_date ?? null,
+      kwhPriceAgorot: activeCycleObj?.kwh_price_agorot ?? settings.default_kwh_price_agorot,
       isCycleClosed: activeCycleObj ? activeCycleObj.status === 'CLOSED' : false,
       settings,
-      mode: invoiceMode,
-      showDiscount,
+      options: {
+        showConsumption: cols.showConsumption,
+        showDiscount: cols.showDiscount,
+        showServiceFee: cols.showServiceFee,
+        showPreviousBalance: cols.showPreviousBalance,
+      },
     });
 
   const handleCopy = async (row: UserCycleReportRow) => {
@@ -304,25 +339,29 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
     }
   };
 
-  const isDetailed = invoiceMode === 'DETAILED';
-
   const buildCycleTableData = () => {
     const headers = [
       'المستخدم',
-      ...(isDetailed ? ['السحب (ك.و)'] : []),
-      ...(isDetailed && showDiscount ? ['الخصم (ك.و)'] : []),
+      ...(cols.showConsumption ? ['السحب (ك.و)'] : []),
+      ...(cols.showGrossAmount ? [`المبلغ قبل الخصم (${settings.currency_symbol})`] : []),
+      ...(cols.showDiscount ? ['الخصم (ك.و)'] : []),
+      ...(cols.showServiceFee ? [`صندوق العمارة (${settings.currency_symbol})`] : []),
       `صافي الدورة (${settings.currency_symbol})`,
-      ...(isDetailed ? [`الرصيد التراكمي (${settings.currency_symbol})`] : []),
+      ...(cols.showPreviousBalance ? [`الرصيد التراكمي (${settings.currency_symbol})`] : []),
     ];
     const rows = effectiveVisibleCycleRows.map((r) => [
       r.userName,
-      ...(isDetailed ? [formatKwh(r.consumptionTenths)] : []),
-      ...(isDetailed && showDiscount ? [formatKwh(r.discountKwhTenths)] : []),
+      ...(cols.showConsumption ? [formatKwh(r.consumptionTenths)] : []),
+      ...(cols.showGrossAmount ? [formatCurrency(r.grossAmountAgorot)] : []),
+      ...(cols.showDiscount ? [formatKwh(r.discountKwhTenths)] : []),
+      ...(cols.showServiceFee ? [formatCurrency(r.serviceFeeAgorot)] : []),
       formatCurrency(r.netAmountAgorot),
-      ...(isDetailed ? [formatCurrency(r.cumulativeBalanceAgorot)] : []),
+      ...(cols.showPreviousBalance ? [formatCurrency(r.cumulativeBalanceAgorot)] : []),
     ]);
     const sumKwh = effectiveVisibleCycleRows.reduce((s, r) => s + r.consumptionTenths, 0);
+    const sumGross = effectiveVisibleCycleRows.reduce((s, r) => s + r.grossAmountAgorot, 0);
     const sumDisc = effectiveVisibleCycleRows.reduce((s, r) => s + r.discountKwhTenths, 0);
+    const sumSvc = effectiveVisibleCycleRows.reduce((s, r) => s + r.serviceFeeAgorot, 0);
     const sumNet = effectiveVisibleCycleRows.reduce((s, r) => s + r.netAmountAgorot, 0);
     const sumBal = effectiveVisibleCycleRows.reduce(
       (s, r) => s + r.cumulativeBalanceAgorot,
@@ -330,10 +369,12 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
     );
     const totalsRow = [
       'المجموع',
-      ...(isDetailed ? [formatKwh(sumKwh)] : []),
-      ...(isDetailed && showDiscount ? [formatKwh(sumDisc)] : []),
+      ...(cols.showConsumption ? [formatKwh(sumKwh)] : []),
+      ...(cols.showGrossAmount ? [formatCurrency(sumGross)] : []),
+      ...(cols.showDiscount ? [formatKwh(sumDisc)] : []),
+      ...(cols.showServiceFee ? [formatCurrency(sumSvc)] : []),
       formatCurrency(sumNet),
-      ...(isDetailed ? [formatCurrency(sumBal)] : []),
+      ...(cols.showPreviousBalance ? [formatCurrency(sumBal)] : []),
     ];
     return { headers, rows, totalsRow, sumKwh, sumNet };
   };
@@ -347,7 +388,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       title: `تقرير ${cycleTitle}`,
       subtitle: activeMainMeter ? `العداد: ${activeMainMeter.name}` : undefined,
       meta: [
-        ...(showCycleBillDetails && activeCycleObj
+        ...(cols.showCycleBillDetails && activeCycleObj
           ? [
               {
                 label: 'القراءة السابقة للدورة',
@@ -380,7 +421,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               },
             ]
           : []),
-        ...(isDetailed && activeCycleObj
+        ...(cols.showUnitPrice && activeCycleObj
           ? [
               {
                 label: 'سعر الكيلو',
@@ -390,7 +431,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               },
             ]
           : []),
-        ...(isDetailed
+        ...(cols.showConsumption
           ? [{ label: 'إجمالي السحب', value: `${formatKwh(sumKwh)} ك.و` }]
           : []),
         {
@@ -419,7 +460,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       },
     ];
 
-    if (isDetailed) {
+    if (cols.showConsumption) {
       const detailHeaders = ['المستخدم', 'السابق (ك.و)', 'الحالي (ك.و)', 'السحب (ك.و)', 'التاريخ'];
       const detailRows = cycleReadings.map((r) => [
         userMap.get(r.user_id) ?? 'مستخدم',
@@ -449,21 +490,24 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
     const uName = userMap.get(statementUserId) ?? 'مستخدم';
     const headers = [
       'الدورة',
-      ...(isDetailed ? ['السحب (ك.و)'] : []),
-      ...(isDetailed && showDiscount ? ['الخصم (ك.و)'] : []),
+      ...(cols.showConsumption ? ['السحب (ك.و)'] : []),
+      ...(cols.showDiscount ? ['الخصم (ك.و)'] : []),
+      ...(cols.showServiceFee ? [`صندوق العمارة (${settings.currency_symbol})`] : []),
       `المستحق (${settings.currency_symbol})`,
-      ...(isDetailed ? [`التراكمي (${settings.currency_symbol})`] : []),
+      ...(stmtShowRunningBal ? [`التراكمي (${settings.currency_symbol})`] : []),
     ];
     const closedRows = statementData.rows.filter((r) => r.cycleStatus === 'CLOSED');
     const rows = closedRows.map((r) => [
       r.cycleTitle,
-      ...(isDetailed ? [formatKwh(r.consumptionTenths)] : []),
-      ...(isDetailed && showDiscount ? [formatKwh(r.discountKwhTenths)] : []),
+      ...(cols.showConsumption ? [formatKwh(r.consumptionTenths)] : []),
+      ...(cols.showDiscount ? [formatKwh(r.discountKwhTenths)] : []),
+      ...(cols.showServiceFee ? [formatCurrency(r.serviceFeeAgorot)] : []),
       formatCurrency(r.netAmountAgorot),
-      ...(isDetailed ? [formatCurrency(r.cumulativeDueAfterCycleAgorot)] : []),
+      ...(stmtShowRunningBal ? [formatCurrency(r.cumulativeDueAfterCycleAgorot)] : []),
     ]);
     const sumKwh = closedRows.reduce((s, r) => s + r.consumptionTenths, 0);
     const sumDisc = closedRows.reduce((s, r) => s + r.discountKwhTenths, 0);
+    const sumSvc = closedRows.reduce((s, r) => s + r.serviceFeeAgorot, 0);
     const sumNet = closedRows.reduce((s, r) => s + r.netAmountAgorot, 0);
 
     exportHtmlPdfReport({
@@ -482,13 +526,14 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       rows,
       totalsRow: [
         'المجموع',
-        ...(isDetailed ? [formatKwh(sumKwh)] : []),
-        ...(isDetailed && showDiscount ? [formatKwh(sumDisc)] : []),
+        ...(cols.showConsumption ? [formatKwh(sumKwh)] : []),
+        ...(cols.showDiscount ? [formatKwh(sumDisc)] : []),
+        ...(cols.showServiceFee ? [formatCurrency(sumSvc)] : []),
         formatCurrency(sumNet),
-        ...(isDetailed ? [formatCurrency(statementData.finalBalanceAgorot)] : []),
+        ...(stmtShowRunningBal ? [formatCurrency(statementData.finalBalanceAgorot)] : []),
       ],
       extraSections:
-        statementPayments.length > 0
+        stmtShowPayments && statementPayments.length > 0
           ? [
               {
                 title: 'تفاصيل الدفعات',
@@ -516,12 +561,14 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
   return (
     <div className="space-y-4">
       {/* 3 Query Tabs */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-brand-secondary-100/80 p-1.5">
+      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-brand-200 bg-white p-1.5 shadow-2xs">
         <button
           type="button"
           onClick={() => setQueryMode('cycle')}
-          className={`min-h-[44px] rounded-xl px-1 text-xs font-bold transition ${
-            queryMode === 'cycle' ? 'bg-white text-brand-800 shadow-xs' : 'text-slate-600'
+          className={`min-h-[42px] rounded-xl px-1 text-xs font-bold transition ${
+            queryMode === 'cycle'
+              ? 'bg-brand-700 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-brand-50'
           }`}
         >
           الدورة / التاريخ
@@ -529,8 +576,10 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
         <button
           type="button"
           onClick={() => setQueryMode('range')}
-          className={`min-h-[44px] rounded-xl px-1 text-xs font-bold transition ${
-            queryMode === 'range' ? 'bg-white text-brand-800 shadow-xs' : 'text-slate-600'
+          className={`min-h-[42px] rounded-xl px-1 text-xs font-bold transition ${
+            queryMode === 'range'
+              ? 'bg-brand-700 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-brand-50'
           }`}
         >
           نطاق القراءات
@@ -538,62 +587,87 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
         <button
           type="button"
           onClick={() => setQueryMode('statement')}
-          className={`min-h-[44px] rounded-xl px-1 text-xs font-bold transition ${
-            queryMode === 'statement' ? 'bg-white text-brand-800 shadow-xs' : 'text-slate-600'
+          className={`min-h-[42px] rounded-xl px-1 text-xs font-bold transition ${
+            queryMode === 'statement'
+              ? 'bg-brand-700 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-brand-50'
           }`}
         >
           كشف حساب
         </button>
       </div>
 
-      {/* Invoice & Share Template Options */}
-      <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+      {/* Flexible Report Checkboxes */}
+      <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold text-slate-700">نمط الفاتورة والرسائل:</span>
+          <span className="text-xs font-bold text-slate-700">تخصيص تفاصيل التقرير والنسخ:</span>
           <div className="flex gap-1.5">
             <button
               type="button"
-              onClick={() => setInvoiceMode('COMPACT')}
-              className={`min-h-[38px] rounded-lg px-3 text-xs font-bold ${
-                invoiceMode === 'COMPACT'
-                  ? 'bg-brand-700 text-white'
-                  : 'bg-slate-100 text-slate-700'
-              }`}
+              onClick={() => {
+                const next = {
+                  showCycleBillDetails: true,
+                  showConsumption: true,
+                  showUnitPrice: true,
+                  showServiceFee: true,
+                  showDiscount: true,
+                  showGrossAmount: true,
+                  showPreviousBalance: true,
+                  showCycleSummary: true,
+                };
+                setCols(next);
+                try { localStorage.setItem('sml_elec_report_cols_v1', JSON.stringify(next)); } catch { /* ignore */ }
+              }}
+              className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700"
             >
-              مختصر (المبلغ فقط)
+              تحديد الكل
             </button>
             <button
               type="button"
-              onClick={() => setInvoiceMode('DETAILED')}
-              className={`min-h-[38px] rounded-lg px-3 text-xs font-bold ${
-                invoiceMode === 'DETAILED'
-                  ? 'bg-brand-700 text-white'
-                  : 'bg-slate-100 text-slate-700'
-              }`}
+              onClick={() => {
+                const next = {
+                  showCycleBillDetails: false,
+                  showConsumption: false,
+                  showUnitPrice: false,
+                  showServiceFee: true,
+                  showDiscount: false,
+                  showGrossAmount: false,
+                  showPreviousBalance: false,
+                  showCycleSummary: true,
+                };
+                setCols(next);
+                try { localStorage.setItem('sml_elec_report_cols_v1', JSON.stringify(next)); } catch { /* ignore */ }
+              }}
+              className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700"
             >
-              تفصيلي
+              مختصر
             </button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-4">
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-            <input
-              type="checkbox"
-              checked={showCycleBillDetails}
-              onChange={(e) => setShowCycleBillDetails(e.target.checked)}
-            />
-            <span>إظهار القراءة السابقة والحالية وقيمة الفاتورة</span>
-          </label>
-          {invoiceMode === 'DETAILED' && (
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {[
+            { key: 'showCycleBillDetails', label: 'تفاصيل فاتورة الخالدي' },
+            { key: 'showConsumption', label: 'كمية السحب (ك.و)' },
+            { key: 'showUnitPrice', label: 'سعر الكيلو' },
+            { key: 'showServiceFee', label: 'صندوق العمارة / الخدمات' },
+            { key: 'showDiscount', label: 'الخصم (السولار)' },
+            { key: 'showGrossAmount', label: 'المبلغ قبل الخصم' },
+            { key: 'showPreviousBalance', label: 'الرصيد التراكمي' },
+            { key: 'showCycleSummary', label: 'ملخص مطابقة الدورة' },
+          ].map((item) => (
+            <label
+              key={item.key}
+              className="flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2 text-xs font-semibold text-slate-700 transition has-[:checked]:border-brand-700 has-[:checked]:bg-brand-50 has-[:checked]:text-brand-900"
+            >
               <input
                 type="checkbox"
-                checked={showDiscount}
-                onChange={(e) => setShowDiscount(e.target.checked)}
+                checked={Boolean(cols[item.key as keyof typeof cols])}
+                onChange={() => toggleCol(item.key as keyof typeof cols)}
+                className="accent-brand-700"
               />
-              <span>إظهار تفاصيل خصم الكيلوات</span>
+              <span>{item.label}</span>
             </label>
-          )}
+          ))}
         </div>
       </div>
 
@@ -655,9 +729,9 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
             )}
           </div>
 
-          {cycleRows.length > 0 && (
+          {cycleRows.length > 0 && (cols.showCycleBillDetails || cols.showCycleSummary) && (
             <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs text-xs">
-              {showCycleBillDetails && activeCycleObj && (
+              {cols.showCycleBillDetails && activeCycleObj && (
                 <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-2.5 text-center tabular-nums sm:grid-cols-4">
                   <div>
                     <p className="text-[11px] text-slate-500">القراءة السابقة</p>
@@ -775,10 +849,13 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                         <h4 className="text-sm font-bold text-slate-900">
                           {row.userName}
                         </h4>
-                        {invoiceMode === 'DETAILED' && (
+                        {(cols.showConsumption || cols.showDiscount || cols.showServiceFee) && (
                           <p className="text-xs font-semibold tabular-nums text-slate-600">
-                            السحب: {formatKwh(row.consumptionTenths)} ك.و
-                            {showDiscount && row.discountKwhTenths > 0
+                            {cols.showConsumption ? `السحب: ${formatKwh(row.consumptionTenths)} ك.و` : ''}
+                            {cols.showServiceFee && row.serviceFeeAgorot > 0
+                              ? `${cols.showConsumption ? ' • ' : ''}صندوق: ${formatCurrency(row.serviceFeeAgorot)} ${settings.currency_symbol}`
+                              : ''}
+                            {cols.showDiscount && row.discountKwhTenths > 0
                               ? ` • خصم: ${formatKwh(row.discountKwhTenths)} ك.و`
                               : ''}
                           </p>
@@ -788,7 +865,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                         <p className="text-sm font-bold tabular-nums text-brand-800">
                           {formatCurrency(row.netAmountAgorot)} {settings.currency_symbol}
                         </p>
-                        {isDetailed && (
+                        {cols.showPreviousBalance && (
                           <p
                             className={`text-[11px] font-bold tabular-nums ${
                               row.cumulativeBalanceAgorot > 0
@@ -902,11 +979,11 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       {/* MODE 3: USER FULL STATEMENT */}
       {queryMode === 'statement' && (
         <div className="space-y-3">
-          <div className="flex gap-2 rounded-2xl border border-slate-200 bg-white p-3.5">
+          <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
             <select
               value={statementUserId}
               onChange={(e) => setStatementUserId(Number(e.target.value))}
-              className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold"
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold text-brand-900"
             >
               {electricityOnlyUsers.map((u) => (
                 <option key={u.id} value={u.id}>
@@ -914,27 +991,29 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              onClick={() => {
-                setAddPayOpen(true);
-                setEditPayAmtStr('');
-                setEditPayDateStr(toDateTimeLocalValue());
-                setEditPayNotes('');
-                setPayEditErr('');
-              }}
-              className="flex min-h-[44px] items-center gap-1 rounded-xl bg-brand-700 px-3 text-xs font-bold text-white hover:bg-brand-800"
-            >
-              <span>+ تسجيل دفعة</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleExportStatementPdf}
-              className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-700 px-3.5 text-xs font-bold text-white hover:bg-rose-800"
-            >
-              <FileText className="h-4 w-4" />
-              <span>PDF</span>
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAddPayOpen(true);
+                  setEditPayAmtStr('');
+                  setEditPayDateStr(toDateTimeLocalValue());
+                  setEditPayNotes('');
+                  setPayEditErr('');
+                }}
+                className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-accent-400 px-3 text-xs font-extrabold text-brand-900 hover:bg-accent-300"
+              >
+                <span>+ تسجيل دفعة</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportStatementPdf}
+                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3.5 text-xs font-bold text-white hover:bg-brand-800"
+              >
+                <FileText className="h-4 w-4" />
+                <span>تصدير PDF</span>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 text-center">
@@ -970,14 +1049,17 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <p className="text-sm font-bold text-slate-900">{r.cycleTitle}</p>
                     {r.cycleStatus === 'OPEN' && (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                      <span className="rounded-full bg-accent-100 px-2 py-0.5 text-[10px] font-bold text-accent-900">
                         دورة مفتوحة (غير مقفلة بعد)
                       </span>
                     )}
                   </div>
                   <p className="text-slate-500">
-                    السحب: {formatKwh(r.consumptionTenths)} ك.و
-                    {showDiscount && r.discountKwhTenths > 0
+                    {cols.showConsumption ? `السحب: ${formatKwh(r.consumptionTenths)} ك.و` : ''}
+                    {cols.showServiceFee && r.serviceFeeAgorot > 0
+                      ? ` • صندوق: ${formatCurrency(r.serviceFeeAgorot)} ${settings.currency_symbol}`
+                      : ''}
+                    {cols.showDiscount && r.discountKwhTenths > 0
                       ? ` • خصم: ${formatKwh(r.discountKwhTenths)} ك.و`
                       : ''}
                   </p>
@@ -993,6 +1075,25 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               </div>
             ))}
           </div>
+          <div className="flex flex-wrap gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-xs font-semibold text-slate-700">
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={stmtShowPayments}
+                onChange={(e) => setStmtShowPayments(e.target.checked)}
+              />
+              <span>إظهار سجل الدفعات</span>
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={stmtShowRunningBal}
+                onChange={(e) => setStmtShowRunningBal(e.target.checked)}
+              />
+              <span>إظهار الرصيد التراكمي</span>
+            </label>
+          </div>
+          {stmtShowPayments && (
           <div className="space-y-2 pt-2">
             <h4 className="text-xs font-bold text-slate-700">
               سجل الدفعات ({statementPayments.length})
@@ -1049,6 +1150,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               ))
             )}
           </div>
+          )}
         </div>
       )}
 

@@ -1,7 +1,7 @@
 import { db } from './database';
 import { deriveWaterCycleTitle } from './waterService';
 import { getSettings } from './settingsService';
-import { agorotToKwhTenths, computeAmountAgorot } from '../utils/math';
+import { agorotToKwhTenths, computeAmountAgorot, roundWithNoDeficit } from '../utils/math';
 import { formatDateSlash } from '../utils/format';
 import type {
   CycleClosingDraft,
@@ -233,6 +233,8 @@ export interface CloseCycleInput {
   billCurrTenths: number;
   billKwhTenths: number;
   billAmountAgorot: number;
+  kwhPriceAgorot?: number;
+  solarDiscountKwhTenths?: number;
   endDate: string;
   /** Step 2: Direct gap -> user assignments (Priority 1: Direct Slot Insertion) */
   gapAssignments: Record<number, number>; // gapId -> userId
@@ -251,6 +253,8 @@ export interface CloseCycleInput {
   kwhTransfer?: KwhTransferConfig;
   /** Step 5: Discount kWh allocations per user (tenths) */
   userDiscountKwh: Record<number, number>;
+  /** Step 5: Optional variable service fees per external user (agorot) */
+  userServiceFeesAgorot?: Record<number, number>;
   /** Step 5: Surcharge mode if billAmount > expected */
   surchargeMode?: 'NONE' | 'RECALCULATE_RATE' | 'DISTRIBUTE_SURCHARGE';
   userSurchargesAgorot?: Record<number, number>;
@@ -445,13 +449,15 @@ export async function executeCloseCycle(input: CloseCycleInput): Promise<{
           billPrevTenths: input.billPrevTenths,
           billCurrTenths: input.billCurrTenths,
           billAmountAgorot: input.billAmountAgorot,
+          kwhPriceAgorot: input.kwhPriceAgorot ?? cycle.kwh_price_agorot,
           endDate: input.endDate,
           userLossAllocations: { ...input.userLossAllocations },
           transferSourceUserId: input.kwhTransfer?.sourceUserId ?? 0,
           userTransfers: { ...(input.kwhTransfer?.transfers ?? {}) },
           transferMode: input.kwhTransfer?.mode ?? 'SHIFT_READINGS',
-          discountKwhTenths: totalDiscountKwhDraft,
+          discountKwhTenths: input.solarDiscountKwhTenths ?? totalDiscountKwhDraft,
           userDiscountKwh: { ...input.userDiscountKwh },
+          userServiceFeesAgorot: { ...(input.userServiceFeesAgorot ?? {}) },
           surchargeMode:
             input.surchargeMode === 'DISTRIBUTE_SURCHARGE'
               ? 'DISTRIBUTE_SURCHARGE'
@@ -700,10 +706,11 @@ export async function executeCloseCycle(input: CloseCycleInput): Promise<{
       }
 
       // 7. Financial Reconciliation (Step 4)
-      let finalRateAgorot = cycle.kwh_price_agorot;
+      const baseRateAgorot = input.kwhPriceAgorot ?? cycle.kwh_price_agorot;
+      let finalRateAgorot = baseRateAgorot;
       const expectedAmount = computeAmountAgorot(
         input.billKwhTenths,
-        cycle.kwh_price_agorot
+        baseRateAgorot
       );
       let surchargeAgorot = 0;
 
@@ -717,28 +724,70 @@ export async function executeCloseCycle(input: CloseCycleInput): Promise<{
         }
       }
 
-      // Save per-user adjustments (discounts / surcharges)
+      // Compute per-user raw amounts & apply >=0.30 no-deficit rounding safety valve
+      const userRawKwhMap = new Map<number, number>();
+      for (const r of currentReadings) {
+        userRawKwhMap.set(
+          r.user_id,
+          (userRawKwhMap.get(r.user_id) ?? 0) + r.consumption_tenths
+        );
+      }
+
+      const allAdjUserIds = new Set<number>([
+        ...userRawKwhMap.keys(),
+        ...Object.keys(input.userDiscountKwh).map(Number),
+        ...Object.keys(input.userSurchargesAgorot ?? {}).map(Number),
+        ...Object.keys(input.userServiceFeesAgorot ?? {}).map(Number),
+        ...Object.keys(reallocationByUser).map(Number),
+      ]);
+
+      const roundingItems: Array<{ id: number; rawAgorot: number }> = [];
+      let totalServiceFeesAgorot = 0;
+      for (const uid of allAdjUserIds) {
+        const rawKwh = userRawKwhMap.get(uid) ?? 0;
+        const realloc = reallocationByUser[uid] ?? 0;
+        const effKwh = Math.max(0, rawKwh + realloc);
+        const disc = input.userDiscountKwh[uid] ?? 0;
+        const sur = input.userSurchargesAgorot?.[uid] ?? 0;
+        const svc = input.userServiceFeesAgorot?.[uid] ?? 0;
+        totalServiceFeesAgorot += svc;
+        const netKwh = Math.max(0, effKwh - disc);
+        const rawAg = computeAmountAgorot(netKwh, finalRateAgorot) + sur + svc;
+        if (rawAg > 0) {
+          roundingItems.push({ id: uid, rawAgorot: rawAg });
+        }
+      }
+
+      const unallocatedBillAgorot = computeAmountAgorot(
+        input.unallocatedLossTenths,
+        finalRateAgorot
+      );
+      const targetMinTotal = Math.max(
+        0,
+        input.billAmountAgorot - unallocatedBillAgorot + totalServiceFeesAgorot
+      );
+      const roundedMap = roundWithNoDeficit(roundingItems, targetMinTotal);
+
+      // Save per-user adjustments (discounts / surcharges / service fees / rounding)
       await db.cycle_user_adjustments
         .where('cycle_id')
         .equals(cycle.id!)
         .delete();
 
-      const allAdjUserIds = new Set<number>([
-        ...Object.keys(input.userDiscountKwh).map(Number),
-        ...Object.keys(input.userSurchargesAgorot ?? {}).map(Number),
-        ...Object.keys(reallocationByUser).map(Number),
-      ]);
-
       for (const uid of allAdjUserIds) {
         const disc = input.userDiscountKwh[uid] ?? 0;
         const sur = input.userSurchargesAgorot?.[uid] ?? 0;
+        const svc = input.userServiceFeesAgorot?.[uid] ?? 0;
         const realloc = reallocationByUser[uid] ?? 0;
-        if (disc > 0 || sur > 0 || realloc !== 0) {
+        const roundAdj = roundedMap.get(uid)?.extraAdjustmentAgorot ?? 0;
+        if (disc > 0 || sur > 0 || svc > 0 || realloc !== 0 || roundAdj > 0) {
           await db.cycle_user_adjustments.add({
             cycle_id: cycle.id!,
             user_id: uid,
             discount_kwh_tenths: disc,
             surcharge_agorot: sur,
+            service_fee_agorot: svc,
+            rounding_adjustment_agorot: roundAdj,
             reallocation_kwh_tenths: realloc,
           });
         }
@@ -757,6 +806,10 @@ export async function executeCloseCycle(input: CloseCycleInput): Promise<{
         bill_curr_tenths: input.billCurrTenths,
         bill_kwh_tenths: input.billKwhTenths,
         bill_amount_agorot: input.billAmountAgorot,
+        gross_bill_amount_agorot: expectedAmount,
+        solar_discount_kwh_tenths:
+          input.solarDiscountKwhTenths ?? totalDiscountKwhDraft,
+        rounding_rule_version: 2,
         unallocated_loss_tenths: input.unallocatedLossTenths,
         surcharge_agorot: surchargeAgorot,
         closed_at: new Date().toISOString(),
