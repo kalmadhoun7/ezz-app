@@ -483,10 +483,10 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleWaterStep(resident.id, -1)}
+                          onClick={() => handleWaterStep(resident.id, -100)}
                           disabled={consumedThousandths <= 0}
                           className="p-2 rounded-xl border border-brand-secondary-200 bg-brand-secondary-50 hover:bg-brand-secondary-100 text-brand-900 disabled:opacity-40 disabled:cursor-not-allowed"
-                          title="إنقاص 0.001"
+                          title="إنقاص 0.1"
                         >
                           <Minus className="w-4 h-4" />
                         </button>
@@ -494,7 +494,7 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
                         <div className="flex-1">
                           <input
                             type="number"
-                            step="0.001"
+                            step="0.1"
                             min="0"
                             dir="ltr"
                             value={rawInput}
@@ -506,12 +506,12 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => handleWaterStep(resident.id, 1)}
+                          onClick={() => handleWaterStep(resident.id, 100)}
                           className="px-2.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center gap-1"
-                          title="إضافة 0.001"
+                          title="إضافة 0.1"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          <span>0.001</span>
+                          <span>0.1</span>
                         </button>
                       </div>
                     </div>
