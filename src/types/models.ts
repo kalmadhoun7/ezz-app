@@ -219,6 +219,8 @@ export interface WaterCycle {
   water_deficit_agorot?: number;
   /** Saved wizard inputs so reopening restores all discounts & settings */
   closing_draft?: WaterCycleClosingDraft;
+  /** Temporary live-counter readings (residentId -> input string) until cycle is closed */
+  temp_readings?: Record<number, string>;
   closed_at: string | null;
 }
 

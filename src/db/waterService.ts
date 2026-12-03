@@ -29,6 +29,46 @@ import type {
 // 1. Water Residents CRUD
 // ==========================================
 
+export const WATER_RESIDENT_CUSTOM_ORDER = [
+  'الجبالي',
+  'فريج',
+  'عودة',
+  'حسونة',
+  'فزع',
+  'مراد',
+  'الجلد',
+  'ابو شرار',
+  'شهاب',
+];
+
+function normalizeArabicForOrder(s: string): string {
+  return s.trim().replace(/[أإآ]/g, 'ا').replace(/\s+/g, ' ');
+}
+
+export async function saveWaterCycleTempReadings(
+  waterCycleId: number,
+  tempReadings: Record<number, string> | undefined
+): Promise<void> {
+  await db.water_cycles.update(waterCycleId, { temp_readings: tempReadings });
+}
+
+export function sortWaterResidentsByCustomOrder(residents: WaterResident[]): WaterResident[] {
+  const getOrderIndex = (name: string): number => {
+    const norm = normalizeArabicForOrder(name);
+    const exactIdx = WATER_RESIDENT_CUSTOM_ORDER.findIndex((k) => norm === k);
+    if (exactIdx !== -1) return exactIdx;
+    const partialIdx = WATER_RESIDENT_CUSTOM_ORDER.findIndex((k) => norm.includes(k));
+    return partialIdx !== -1 ? partialIdx : Number.MAX_SAFE_INTEGER;
+  };
+
+  return [...residents].sort((a, b) => {
+    const ia = getOrderIndex(a.name);
+    const ib = getOrderIndex(b.name);
+    if (ia !== ib) return ia - ib;
+    return a.name.localeCompare(b.name, 'ar');
+  });
+}
+
 export async function getAllWaterResidents(includeArchived = false): Promise<WaterResident[]> {
   const all = await db.water_residents.toArray();
   const filtered = includeArchived ? all : all.filter((r) => r.is_active);

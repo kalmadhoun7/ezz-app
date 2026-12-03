@@ -6,12 +6,17 @@ import {
   computeWaterCyclePricing,
   executeCloseWaterCycle,
   getElectricityUserCycleBreakdown,
+  getLastWaterReadingForResident,
+  saveWaterCycleTempReadings,
+  saveWaterReading,
+  sortWaterResidentsByCustomOrder,
   type ElectricityUserCycleBreakdown,
 } from '../../db/waterService';
 import {
   computeWaterAmountAgorot,
   distributeProportionally,
   parseCurrencyToAgorot,
+  parseWaterToThousandths,
   roundWithNoDeficit,
 } from '../../utils/math';
 import {
@@ -81,6 +86,8 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
   const [residentFundFeeStrs, setResidentFundFeeStrs] = useState<
     Record<number, string>
   >({});
+  const [closingReadingStrs, setClosingReadingStrs] = useState<Record<number, string>>({});
+  const [prevReadingsMap, setPrevReadingsMap] = useState<Record<number, number>>({});
 
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -129,6 +136,27 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
         if (val) feeStrs[Number(rid)] = formatCurrency(val);
       }
       setResidentFundFeeStrs(feeStrs);
+      // تهيئة القراءات النهائية من العداد الحيوي المؤقت (temp_readings) أو القراءة المحفوظة
+      void (async () => {
+        const prevMap: Record<number, number> = {};
+        const initStrs: Record<number, string> = {};
+        for (const r of orderedResidents) {
+          if (r.id === undefined) continue;
+          const prevVal = await getLastWaterReadingForResident(r.id, waterCycle.id);
+          prevMap[r.id] = prevVal;
+          const tempVal = waterCycle.temp_readings?.[r.id];
+          const savedVal = readingByResident.get(r.id)?.curr_reading_thousandths;
+          if (tempVal !== undefined && tempVal !== '') {
+            initStrs[r.id] = tempVal;
+          } else if (savedVal !== undefined) {
+            initStrs[r.id] = String(savedVal / 1000);
+          } else {
+            initStrs[r.id] = String(prevVal / 1000);
+          }
+        }
+        setPrevReadingsMap(prevMap);
+        setClosingReadingStrs(initStrs);
+      })();
       setError('');
     }
   }, [open, waterCycle.id]);
@@ -189,14 +217,19 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
   const pricePerCupAgorot = pricing.standardPricePerCupAgorot;
   const exemptPricePerCupAgorot = pricing.grossPricePerCupAgorot;
 
+  const orderedResidents = useMemo(
+    () => sortWaterResidentsByCustomOrder(residents),
+    [residents]
+  );
+
   const activeCycleResidents = useMemo(
     () =>
-      residents.filter((r) => {
+      orderedResidents.filter((r) => {
         const cups = readingByResident.get(r.id!)?.consumption_thousandths ?? 0;
         const elec = residentElecMap.get(r.id!)?.netAmountAgorot ?? 0;
         return cups > 0 || elec > 0;
       }),
-    [residents, readingByResident, residentElecMap]
+    [orderedResidents, readingByResident, residentElecMap]
   );
 
   const totalAllocatedDiscountAgorot = Object.values(residentDiscountsAgorot).reduce(
@@ -329,6 +362,24 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
     }
     setSubmitting(true);
     try {
+      // حفظ القراءات النهائية (المأخوذة من العداد المؤقت أو المعدلة في الإقفال) كقراءات رسمية ثابتة
+      for (const r of orderedResidents) {
+        if (r.id === undefined) continue;
+        const raw = closingReadingStrs[r.id];
+        if (raw === undefined || raw === '') continue;
+        const currThousandths = parseWaterToThousandths(raw);
+        const prevThousandths = prevReadingsMap[r.id] ?? 0;
+        if (currThousandths !== null && currThousandths >= prevThousandths) {
+          await saveWaterReading({
+            water_cycle_id: waterCycle.id!,
+            resident_id: r.id,
+            prev_reading_thousandths: prevThousandths,
+            curr_reading_thousandths: currThousandths,
+            recorded_at: new Date(endDateStr).toISOString(),
+            notes: '',
+          });
+        }
+      }
       await executeCloseWaterCycle({
         waterCycleId: waterCycle.id!,
         linkedElectricityCycleId: selectedElecCycleId,
@@ -338,6 +389,12 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
         residentDiscountsAgorot,
         residentFundFeesAgorot,
       });
+      await saveWaterCycleTempReadings(waterCycle.id!, undefined);
+      try {
+        localStorage.removeItem('water_temp_readings_v1');
+      } catch {
+        // ignore storage errors
+      }
       onClosed();
       onClose();
     } catch (err) {
@@ -776,7 +833,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
             </div>
 
             <div className="space-y-2">
-              {residents.map((res) => {
+              {orderedResidents.map((res) => {
                 if (!res.id) return null;
                 const rid = res.id;
                 const cups = readingByResident.get(rid)?.consumption_thousandths ?? 0;

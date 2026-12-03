@@ -50,6 +50,7 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
   const [addModalOpen, setAddModalOpen] = useState(Boolean(preselectedUserId));
   const [showAllOpenReadings, setShowAllOpenReadings] = useState(false);
   const [editingReading, setEditingReading] = useState<Reading | null>(null);
+  const [selectedDetailsUser, setSelectedDetailsUser] = useState<User | null>(null);
   const [meterMode, setMeterMode] = useState<'MAIN' | 'SUB'>('MAIN');
   const [selectedSubMeterId, setSelectedSubMeterId] = useState<number>(0);
   const [selectedUserId, setSelectedUserId] = useState<number>(
@@ -382,60 +383,71 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
                   key={reading.id}
                   className="rounded-2xl border border-brand-secondary-200 bg-brand-secondary-50 p-3"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-extrabold text-brand-900">
+                  <div
+                    onClick={() => {
+                      if (user) setSelectedDetailsUser(user);
+                    }}
+                    className="flex items-center justify-between gap-3 cursor-pointer"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="text-sm font-bold text-brand-900 leading-snug break-words">
                         {user?.name ?? 'مستخدم غير معروف'}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        {formatDateTimeAr(reading.recorded_at)}
-                        {reading.is_system_generated_from_loss ? ' · قراءة تسوية' : ''}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                        <span className="font-bold text-accent-700 tabular-nums" dir="ltr">
+                          {formatKwh(reading.consumption_tenths)} kwh
+                        </span>
+                        <span className="text-slate-500 tabular-nums" dir="ltr">
+                          {formatKwh(reading.prev_reading_tenths)} → {formatKwh(reading.curr_reading_tenths)}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {formatDateTimeAr(reading.recorded_at)}
+                          {reading.is_system_generated_from_loss ? ' · قراءة تسوية' : ''}
+                        </span>
+                      </div>
+                      {reading.notes && (
+                        <p className="text-[11px] text-slate-500">ملاحظة: {reading.notes}</p>
+                      )}
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <span className="ml-1 rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-bold text-white">
-                        {formatKwh(reading.consumption_tenths)} ك.و.س
-                      </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <button
                         type="button"
                         aria-label={`إضافة قراءة جديدة لـ ${user?.name ?? ''}`}
                         title="إضافة قراءة جديدة لهذا المستخدم"
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setSelectedUserId(reading.user_id);
                           setError('');
                           setAddModalOpen(true);
                         }}
-                        className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-400 text-brand-900 hover:bg-accent-300"
+                        className="p-2 rounded-xl bg-accent-600 text-white hover:bg-accent-700"
                       >
                         <Plus className="h-4 w-4" />
                       </button>
                       <button
                         type="button"
                         aria-label={`تعديل قراءة ${user?.name ?? ''}`}
-                        onClick={() => setEditingReading(reading)}
-                        className="flex h-10 w-10 items-center justify-center rounded-xl text-brand-700 hover:bg-brand-secondary-200"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingReading(reading);
+                        }}
+                        className="p-2 rounded-xl border border-brand-secondary-200 bg-brand-secondary-50 text-brand-900 hover:bg-brand-secondary-100"
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
                       <button
                         type="button"
                         aria-label={`حذف قراءة ${user?.name ?? ''}`}
-                        onClick={() => void handleDeleteReading(reading)}
-                        className="flex h-10 w-10 items-center justify-center rounded-xl text-rose-600 hover:bg-rose-50"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDeleteReading(reading);
+                        }}
+                        className="p-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
                   </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-                    <p className="rounded-xl bg-white px-3 py-2 text-slate-600">
-                      السابقة: <strong className="text-brand-900">{formatKwh(reading.prev_reading_tenths)}</strong>
-                    </p>
-                    <p className="rounded-xl bg-white px-3 py-2 text-slate-600">
-                      الحالية: <strong className="text-brand-900">{formatKwh(reading.curr_reading_tenths)}</strong>
-                    </p>
-                  </div>
-                  {reading.notes && <p className="mt-2 text-xs text-slate-600">ملاحظة: {reading.notes}</p>}
                 </article>
               );
             })}
@@ -451,6 +463,111 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
           </button>
         )}
       </section>
+
+      {/* قائمة المستخدمين الذين لم تسجل لهم قراءات في الدورة الحالية */}
+      {(() => {
+        const usersWithoutReadings = users.filter(
+          (user) => user.id !== undefined && !recentReadings.some((r) => r.user_id === user.id)
+        );
+        return (
+          <section className="rounded-3xl border border-brand-secondary-200 bg-white p-4 shadow-sm space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-brand-900">
+                مستخدمون بدون قراءة في الدورة الحالية ({usersWithoutReadings.length})
+              </h3>
+              <span className="text-xs text-slate-500">اضغط + لإضافة قراءة</span>
+            </div>
+
+            {usersWithoutReadings.length === 0 ? (
+              <p className="text-sm text-emerald-700 py-3 text-center font-semibold">
+                تم تسجيل قراءات لجميع المستخدمين في هذه الدورة.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {usersWithoutReadings.map((user) => (
+                  <div
+                    key={user.id}
+                    className="w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-brand-secondary-200 bg-white"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="text-sm font-bold text-brand-900 leading-snug break-words">
+                        {user.name}
+                      </div>
+                      <div className="text-xs text-slate-500">لم تُسجّل قراءة بعد</div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedUserId(user.id!);
+                        setAddModalOpen(true);
+                      }}
+                      className="p-2 rounded-xl bg-accent-600 hover:bg-accent-700 text-white shrink-0"
+                      title="إضافة قراءة"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        );
+      })()}
+
+      {/* مودل تفاصيل المستخدم وقراءاته في الدورة الحالية */}
+      <Modal
+        open={Boolean(selectedDetailsUser)}
+        onClose={() => setSelectedDetailsUser(null)}
+        title={selectedDetailsUser ? `قراءات ${selectedDetailsUser.name}` : 'تفاصيل المستخدم'}
+        maxWidthClass="max-w-lg"
+      >
+        {selectedDetailsUser && (
+          <div className="space-y-3">
+            {(() => {
+              const userReadings = recentReadings.filter((r) => r.user_id === selectedDetailsUser.id);
+              const totalUserKwh = userReadings.reduce((sum, r) => sum + r.consumption_tenths, 0);
+              return (
+                <>
+                  <div className="rounded-xl bg-brand-secondary-50 p-3 flex items-center justify-between">
+                    <span className="text-xs text-slate-600">إجمالي الاستهلاك في الدورة</span>
+                    <span className="text-sm font-bold text-accent-700 tabular-nums" dir="ltr">
+                      {formatKwh(totalUserKwh)} kwh
+                    </span>
+                  </div>
+
+                  {userReadings.length === 0 ? (
+                    <p className="text-sm text-slate-500 text-center py-4">
+                      لا توجد قراءات مسجلة لهذا المستخدم في الدورة الحالية.
+                    </p>
+                  ) : (
+                    <div className="space-y-2 max-h-80 overflow-y-auto">
+                      {userReadings.map((r) => (
+                        <div
+                          key={r.id ?? `${r.user_id}-${r.recorded_at}`}
+                          className="rounded-xl border border-brand-secondary-200 p-3 flex items-center justify-between gap-2"
+                        >
+                          <div className="space-y-0.5">
+                            <div className="text-xs font-bold text-brand-900 tabular-nums" dir="ltr">
+                              {formatKwh(r.prev_reading_tenths)} → {formatKwh(r.curr_reading_tenths)}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {formatDateTimeAr(r.recorded_at)}
+                            </div>
+                          </div>
+                          <span className="text-sm font-bold text-accent-700 tabular-nums shrink-0" dir="ltr">
+                            {formatKwh(r.consumption_tenths)} kwh
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={addModalOpen}

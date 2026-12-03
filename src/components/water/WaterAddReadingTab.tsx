@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Droplets, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { AlertCircle, Droplets, Minus, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { NumericInput } from '../common/NumericInput';
 import { UserSearchSelect } from '../common/UserSearchSelect';
@@ -8,7 +9,9 @@ import { EditWaterReadingModal } from './EditWaterReadingModal';
 import {
   deleteWaterReading,
   getLastWaterReadingForResident,
+  saveWaterCycleTempReadings,
   saveWaterReading,
+  sortWaterResidentsByCustomOrder,
 } from '../../db/waterService';
 import { formatDateTimeAr, formatWaterCups, toDateTimeLocalValue } from '../../utils/format';
 import { parseWaterToThousandths } from '../../utils/math';
@@ -21,6 +24,37 @@ interface WaterAddReadingTabProps {
   preselectedResidentId?: number | null;
   onGoToCycles: () => void;
   onGoToSettings: () => void;
+}
+
+const TEMP_WATER_STORAGE_KEY = 'water_temp_readings_v1';
+
+function loadTempWaterFromStorage(): Record<number, string> {
+  try {
+    const raw = localStorage.getItem(TEMP_WATER_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    const result: Record<number, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const id = Number(k);
+      if (Number.isFinite(id) && typeof v === 'string') result[id] = v;
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function saveTempWaterToStorage(data: Record<number, string>) {
+  try {
+    localStorage.setItem(TEMP_WATER_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function formatThousandthsToInput(thousandths: number): string {
+  const value = Math.max(0, Math.round(thousandths)) / 1000;
+  return Number.isInteger(value) ? String(value) : value.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
 }
 
 export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
@@ -42,6 +76,88 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const orderedResidents = useMemo(() => sortWaterResidentsByCustomOrder(residents), [residents]);
+  const [tempWaterInputs, setTempWaterInputs] = useState<Record<number, string>>(
+    () => openCycle?.temp_readings ?? loadTempWaterFromStorage()
+  );
+
+  useEffect(() => {
+    if (openCycle?.temp_readings) {
+      setTempWaterInputs(openCycle.temp_readings);
+    }
+  }, [openCycle?.id, openCycle?.temp_readings]);
+
+  const persistTempWater = (next: Record<number, string>) => {
+    if (openCycle?.id !== undefined) {
+      void saveWaterCycleTempReadings(openCycle.id, next);
+    } else {
+      saveTempWaterToStorage(next);
+    }
+  };
+
+  const previousWaterByResident = useLiveQuery(async () => {
+    const map: Record<number, number> = {};
+    for (const r of orderedResidents) {
+      if (r.id === undefined) continue;
+      map[r.id] = await getLastWaterReadingForResident(r.id);
+    }
+    return map;
+  }, [orderedResidents, readings]);
+
+  useEffect(() => {
+    if (!previousWaterByResident) return;
+    setTempWaterInputs((prev) => {
+      const source = openCycle?.temp_readings ?? prev;
+      const next: Record<number, string> = {};
+      let changed = false;
+      for (const r of orderedResidents) {
+        if (r.id === undefined) continue;
+        if (source[r.id] !== undefined) {
+          next[r.id] = source[r.id];
+        } else {
+          next[r.id] = formatThousandthsToInput(previousWaterByResident[r.id] ?? 0);
+          changed = true;
+        }
+      }
+      if (changed) persistTempWater(next);
+      return next;
+    });
+  }, [orderedResidents, previousWaterByResident, openCycle?.id]);
+
+  const handleWaterInputChange = (residentId: number, val: string) => {
+    setTempWaterInputs((prev) => {
+      const next = { ...prev, [residentId]: val };
+      persistTempWater(next);
+      return next;
+    });
+  };
+
+  const handleWaterStep = (residentId: number, deltaThousandths: number) => {
+    const prevBase = previousWaterByResident?.[residentId] ?? 0;
+    const currentParsed = parseWaterToThousandths(tempWaterInputs[residentId] ?? '');
+    const base = currentParsed !== null ? currentParsed : prevBase;
+    const nextThousandths = Math.max(prevBase, base + deltaThousandths);
+    setTempWaterInputs((prev) => {
+      const next = {
+        ...prev,
+        [residentId]: formatThousandthsToInput(nextThousandths),
+      };
+      persistTempWater(next);
+      return next;
+    });
+  };
+
+  const handleResetTempWater = () => {
+    if (!previousWaterByResident) return;
+    const reset: Record<number, string> = {};
+    for (const r of orderedResidents) {
+      if (r.id === undefined) continue;
+      reset[r.id] = formatThousandthsToInput(previousWaterByResident[r.id] ?? 0);
+    }
+    persistTempWater(reset);
+    setTempWaterInputs(reset);
+  };
 
   useEffect(() => {
     if (preselectedResidentId) {
@@ -280,6 +396,135 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
           >
             {showAllOpenReadings ? 'عرض أحدث 5 قراءات' : `عرض كل القراءات (${readings.length})`}
           </button>
+        )}
+      </section>
+
+      {/* مستخدمو عدادات المياه (بنفس تصميم الصفحة الرئيسية والترتيب المعتمد) */}
+      <section className="rounded-3xl border border-brand-secondary-200 bg-white p-4 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-brand-900">
+              مستخدمو عدادات المياه ({orderedResidents.length})
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              عداد حيوي مؤقت بالترتيب المعتمد — اضغط حفظ قراءة فعلية للتسجيل
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleResetTempWater}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-brand-secondary-200 bg-brand-secondary-50 px-3 py-1.5 text-xs font-bold text-brand-900 hover:bg-brand-secondary-100"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>تصفير المؤقت</span>
+          </button>
+        </div>
+
+        {orderedResidents.length === 0 ? (
+          <p className="text-sm text-slate-500 py-4 text-center">لا يوجد مستخدمو مياه مسجلون بعد.</p>
+        ) : (
+          <div className="space-y-2.5">
+            {orderedResidents
+              .filter((resident): resident is WaterResident & { id: number } => resident.id !== undefined)
+              .map((resident, idx) => {
+                const prevThousandths = previousWaterByResident?.[resident.id] ?? 0;
+                const rawInput =
+                  tempWaterInputs[resident.id] ?? formatThousandthsToInput(prevThousandths);
+                const parsed = parseWaterToThousandths(rawInput);
+                const currentThousandths = parsed !== null ? parsed : prevThousandths;
+                const consumedThousandths = Math.max(0, currentThousandths - prevThousandths);
+                const isInvalid = parsed !== null && parsed < prevThousandths;
+
+                return (
+                  <div
+                    key={resident.id}
+                    className={`p-3 rounded-2xl border transition ${
+                      isInvalid
+                        ? 'border-rose-300 bg-rose-50/40'
+                        : 'border-brand-secondary-200 bg-white'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                      <div className="flex items-center gap-2">
+                        <span className="w-6 h-6 rounded-full bg-brand-secondary-100 text-brand-700 text-xs font-bold flex items-center justify-center">
+                          {idx + 1}
+                        </span>
+                        <span className="text-sm font-bold text-brand-900">{resident.name}</span>
+                      </div>
+
+                      <div className="flex items-center gap-3 text-xs">
+                        <span className="text-slate-500">
+                          الاستهلاك:{' '}
+                          <strong className="text-brand-700 tabular-nums">
+                            {formatWaterCups(consumedThousandths)} كوب
+                          </strong>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedResidentId(resident.id);
+                            setAddModalOpen(true);
+                          }}
+                          className="text-[11px] font-semibold text-brand-600 hover:underline"
+                        >
+                          حفظ قراءة فعلية
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
+                      <div className="rounded-xl bg-brand-secondary-50 px-3 py-2 flex items-center justify-between">
+                        <span className="text-xs text-slate-500">القراءة السابقة (ثابتة)</span>
+                        <span className="text-sm font-bold text-brand-900 tabular-nums" dir="ltr">
+                          {formatWaterCups(prevThousandths)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleWaterStep(resident.id, -1)}
+                          disabled={consumedThousandths <= 0}
+                          className="p-2 rounded-xl border border-brand-secondary-200 bg-brand-secondary-50 hover:bg-brand-secondary-100 text-brand-900 disabled:opacity-40 disabled:cursor-not-allowed"
+                          title="إنقاص 0.001"
+                        >
+                          <Minus className="w-4 h-4" />
+                        </button>
+
+                        <div className="flex-1">
+                          <input
+                            type="number"
+                            step="0.001"
+                            min="0"
+                            dir="ltr"
+                            value={rawInput}
+                            onChange={(e) => handleWaterInputChange(resident.id, e.target.value)}
+                            className="w-full text-center font-bold text-sm rounded-xl border border-brand-secondary-300 bg-white px-2.5 py-1.5 text-brand-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-500"
+                            aria-label={`القراءة الحالية المؤقتة لـ ${resident.name}`}
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleWaterStep(resident.id, 1)}
+                          className="px-2.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center gap-1"
+                          title="إضافة 0.001"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>0.001</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {isInvalid && (
+                      <p className="text-[11px] text-rose-600 mt-1.5">
+                        القراءة الحالية المؤقتة أقل من القراءة السابقة.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
         )}
       </section>
 
