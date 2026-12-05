@@ -625,8 +625,8 @@ export const UnifiedDashboardTab: React.FC<Props> = ({
                           className="rounded-xl border border-brand-secondary-200 p-3 flex items-center justify-between gap-2"
                         >
                           <div className="space-y-0.5">
-                            <div className="text-xs font-bold text-brand-900 tabular-nums" dir="ltr">
-                              {formatKwh(r.prev_reading_tenths)} → {formatKwh(r.curr_reading_tenths)}
+                            <div className="text-xs font-bold text-brand-900 tabular-nums">
+                              {formatKwh(r.prev_reading_tenths)} ← {formatKwh(r.curr_reading_tenths)}
                             </div>
                             <div className="text-[11px] text-slate-500">
                               {formatDateTimeAr(r.recorded_at)}

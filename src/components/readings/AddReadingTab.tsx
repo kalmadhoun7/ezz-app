@@ -275,9 +275,9 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
     if (!bypassAnomaly) {
       if (delta > settings.anomaly_threshold_tenths) {
         setAnomalyConfirm(
-          `تنبيه: كمية السحب (${formatKwh(delta)} ك.و) تتجاوز حد التنبيه (${formatKwh(
+          `تنبيه: كمية السحب (${formatKwh(delta)} kwh) تتجاوز حد التنبيه (${formatKwh(
             settings.anomaly_threshold_tenths
-          )} ك.و). هل أنت متأكد من صحة القراءة؟`
+          )} kwh). هل أنت متأكد من صحة القراءة؟`
         );
         return;
       }
@@ -394,11 +394,11 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
                         {user?.name ?? 'مستخدم غير معروف'}
                       </p>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                        <span className="text-slate-500 tabular-nums">
+                          {formatKwh(reading.prev_reading_tenths)} ← {formatKwh(reading.curr_reading_tenths)}
+                        </span>
                         <span className="font-bold text-accent-700 tabular-nums" dir="ltr">
                           {formatKwh(reading.consumption_tenths)} kwh
-                        </span>
-                        <span className="text-slate-500 tabular-nums" dir="ltr">
-                          {formatKwh(reading.prev_reading_tenths)} → {formatKwh(reading.curr_reading_tenths)}
                         </span>
                         <span className="text-[11px] text-slate-400">
                           {formatDateTimeAr(reading.recorded_at)}
@@ -548,8 +548,8 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
                           className="rounded-xl border border-brand-secondary-200 p-3 flex items-center justify-between gap-2"
                         >
                           <div className="space-y-0.5">
-                            <div className="text-xs font-bold text-brand-900 tabular-nums" dir="ltr">
-                              {formatKwh(r.prev_reading_tenths)} → {formatKwh(r.curr_reading_tenths)}
+                            <div className="text-xs font-bold text-brand-900 tabular-nums">
+                              {formatKwh(r.prev_reading_tenths)} ← {formatKwh(r.curr_reading_tenths)}
                             </div>
                             <div className="text-[11px] text-slate-500">
                               {formatDateTimeAr(r.recorded_at)}
@@ -651,7 +651,7 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
               label="القراءة السابقة"
               value={prevStr}
               onChange={setPrevStr}
-              suffix="ك.و"
+              suffix="kwh"
               placeholder="0.0"
             />
             <p className="mb-2 mt-1 text-[10px] text-slate-500">تُعبّأ بآخر قراءة مسجلة ويمكن تعديلها.</p>
@@ -679,7 +679,7 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
               label="القراءة الحالية"
               value={currStr}
               onChange={setCurrStr}
-              suffix="ك.و"
+              suffix="kwh"
               placeholder="0.0"
               autoFocus
             />
@@ -712,7 +712,7 @@ export const AddReadingTab: React.FC<AddReadingTabProps> = ({
             <div>
               <p className="text-[11px] font-semibold text-white/65">كمية الاستهلاك</p>
               <p className="mt-0.5 text-base font-extrabold tabular-nums">
-                {preview ? `${formatKwh(preview.delta)} ك.و` : '—'}
+                {preview ? `${formatKwh(preview.delta)} kwh` : '—'}
               </p>
             </div>
           </div>

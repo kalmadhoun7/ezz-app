@@ -63,7 +63,7 @@ export const OverlapDetectionModal: React.FC<OverlapDetectionModalProps> = ({
                   <span className="tabular-nums">
                     {formatKwh(r.prev)} ← {formatKwh(r.curr)}
                   </span>{' '}
-                  ({formatKwh(r.consumption)} ك.و)
+                  ({formatKwh(r.consumption)} kwh)
                 </li>
               ))}
             </ul>
@@ -80,7 +80,7 @@ export const OverlapDetectionModal: React.FC<OverlapDetectionModalProps> = ({
             >
               <ArrowRightLeft className="h-4 w-4 shrink-0" />
               <span>
-                إزاحة القراءات اللاحقة كلها (+{formatKwh(deltaTenths)} ك.و)
+                إزاحة القراءات اللاحقة كلها (+{formatKwh(deltaTenths)} kwh)
               </span>
             </button>
             <p className="px-1 text-[11px] text-slate-500">
@@ -98,7 +98,7 @@ export const OverlapDetectionModal: React.FC<OverlapDetectionModalProps> = ({
               >
                 <Scissors className="h-4 w-4 shrink-0" />
                 <span>
-                  خصم التداخل ({formatKwh(deltaTenths)} ك.و) من القراءة التالية
+                  خصم التداخل ({formatKwh(deltaTenths)} kwh) من القراءة التالية
                 </span>
               </button>
               <p className="px-1 text-[11px] text-slate-600">
@@ -108,7 +108,7 @@ export const OverlapDetectionModal: React.FC<OverlapDetectionModalProps> = ({
                   {formatKwh(nextCandidate.prev + deltaTenths)} ←{' '}
                   {formatKwh(nextCandidate.curr)}
                 </span>{' '}
-                (سحب {formatKwh(nextCandidate.consumption - deltaTenths)} ك.و) دون إزاحة
+                (سحب {formatKwh(nextCandidate.consumption - deltaTenths)} kwh) دون إزاحة
                 الباقي.
               </p>
             </div>
@@ -124,7 +124,7 @@ export const OverlapDetectionModal: React.FC<OverlapDetectionModalProps> = ({
               >
                 <Scissors className="h-4 w-4 shrink-0" />
                 <span>
-                  خصم التداخل ({formatKwh(deltaTenths)} ك.و) من القراءة السابقة
+                  خصم التداخل ({formatKwh(deltaTenths)} kwh) من القراءة السابقة
                 </span>
               </button>
               <p className="px-1 text-[11px] text-slate-600">
@@ -134,7 +134,7 @@ export const OverlapDetectionModal: React.FC<OverlapDetectionModalProps> = ({
                   {formatKwh(prevCandidate.prev)} ←{' '}
                   {formatKwh(prevCandidate.curr - deltaTenths)}
                 </span>{' '}
-                (سحب {formatKwh(prevCandidate.consumption - deltaTenths)} ك.و) دون إزاحة
+                (سحب {formatKwh(prevCandidate.consumption - deltaTenths)} kwh) دون إزاحة
                 الباقي.
               </p>
             </div>

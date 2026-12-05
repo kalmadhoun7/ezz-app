@@ -551,10 +551,10 @@ export const UsersAndSettingsTab: React.FC<UsersAndSettingsTabProps> = ({
             </div>
 
             <NumericInput
-              label="حد التنبيه للقراءات الشاذة (ك.و)"
+              label="حد التنبيه للقراءات الشاذة (kwh)"
               value={thresholdStr}
               onChange={setThresholdStr}
-              suffix="ك.و"
+              suffix="kwh"
             />
 
             {settingsErr && <InlineFeedback tone="error" message={settingsErr} />}

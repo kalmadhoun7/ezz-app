@@ -97,7 +97,7 @@ export const OpenCycleModal: React.FC<OpenCycleModalProps> = ({
             label="القراءة الافتتاحية"
             value={openingStr}
             onChange={setOpeningStr}
-            suffix="ك.و"
+            suffix="kwh"
           />
           <NumericInput
             label={`سعر الكيلو (${settings.currency_symbol})`}

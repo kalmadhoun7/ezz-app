@@ -242,14 +242,14 @@ export const AddPastCycleModal: React.FC<AddPastCycleModalProps> = ({
             label="القراءة الافتتاحية"
             value={openStr}
             onChange={setOpenStr}
-            suffix="ك.و"
+            suffix="kwh"
             placeholder="0.0"
           />
           <NumericInput
             label="القراءة الختامية"
             value={closeStr}
             onChange={setCloseStr}
-            suffix="ك.و"
+            suffix="kwh"
             placeholder="0.0"
           />
         </div>
@@ -274,7 +274,7 @@ export const AddPastCycleModal: React.FC<AddPastCycleModalProps> = ({
           <div className="flex items-center justify-between text-xs font-bold text-slate-800">
             <span>سحب وخصم المستخدمين في الدورة:</span>
             <span className="tabular-nums text-brand-700">
-              المجموع: {formatKwh(totalEnteredKwh)} ك.و
+              المجموع: {formatKwh(totalEnteredKwh)} kwh
             </span>
           </div>
           <div className="space-y-2">
@@ -290,13 +290,13 @@ export const AddPastCycleModal: React.FC<AddPastCycleModalProps> = ({
                   placeholder="السحب"
                   value={userKwhStrs[u.id!] ?? ''}
                   onChange={(v) => setUserKwhStrs((p) => ({ ...p, [u.id!]: v }))}
-                  suffix="ك.و"
+                  suffix="kwh"
                 />
                 <NumericInput
                   placeholder="خصم"
                   value={userDiscStrs[u.id!] ?? ''}
                   onChange={(v) => setUserDiscStrs((p) => ({ ...p, [u.id!]: v }))}
-                  suffix="ك.و"
+                  suffix="kwh"
                 />
               </div>
             ))}

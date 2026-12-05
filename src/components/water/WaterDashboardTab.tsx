@@ -133,7 +133,7 @@ export const WaterDashboardTab: React.FC<WaterDashboardTabProps> = ({
               </p>
               {buildingBreakdown && (
                 <p className="mt-0.5 text-[10px] tabular-nums text-white/55">
-                  {formatKwh(buildingBreakdown.kwhTenths)} ك.و سحب
+                  {formatKwh(buildingBreakdown.kwhTenths)} kwh سحب
                 </p>
               )}
             </div>

@@ -403,7 +403,7 @@ export function buildInvoiceMessage(params: {
     const elecCost = kwhPriceAgorot
       ? ` ${formatCurrencyCompact(computeAmountAgorot(row.consumptionTenths, kwhPriceAgorot))} ش`
       : '';
-    lines.push(`الكهرباء: ${formatKwh(row.consumptionTenths)} ك.و${elecCost}`);
+    lines.push(`الكهرباء: ${formatKwh(row.consumptionTenths)} kwh${elecCost}`);
   }
 
   if (showServiceFee && row.serviceFeeAgorot > 0) {
@@ -413,7 +413,7 @@ export function buildInvoiceMessage(params: {
   if (showDiscount && row.discountKwhTenths > 0) {
     const discMoney = kwhPriceAgorot
       ? ` -${formatCurrencyCompact(computeAmountAgorot(row.discountKwhTenths, kwhPriceAgorot))} ش`
-      : ` -${formatKwh(row.discountKwhTenths)} ك.و`;
+      : ` -${formatKwh(row.discountKwhTenths)} kwh`;
     lines.push(`خصم:${discMoney}`);
   }
 

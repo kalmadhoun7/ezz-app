@@ -611,7 +611,7 @@ export const AddPastWaterCycleModal: React.FC<AddPastWaterCycleModalProps> = ({
                           الكهرباء:{' '}
                           <strong>
                             {elecAmt > 0
-                              ? `${formatKwh(elecBd?.kwhTenths ?? 0)} ك.و = ${formatCurrency(
+                              ? `${formatKwh(elecBd?.kwhTenths ?? 0)} kwh = ${formatCurrency(
                                   elecAmt
                                 )} ${settings.currency_symbol}`
                               : '0.00'}

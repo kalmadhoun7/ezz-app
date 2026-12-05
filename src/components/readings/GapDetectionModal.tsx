@@ -38,7 +38,7 @@ export const GapDetectionModal: React.FC<GapDetectionModalProps> = ({
             <p className="font-bold">
               يوجد فرق غير مسجل بمقدار{' '}
               <span className="tabular-nums text-accent-700">
-                {formatKwh(gapTenths)} ك.و
+                {formatKwh(gapTenths)} kwh
               </span>
             </p>
             <p className="mt-1 text-xs text-accent-800">

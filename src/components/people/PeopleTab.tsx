@@ -402,7 +402,7 @@ export const PeopleTab: React.FC<PeopleTabProps> = ({ users, residents, settings
                   : 'border-slate-200 bg-slate-50 text-slate-400 line-through'
               }`}
             >
-              <span className="h-2.5 w-2.5 bg-orange-500" /> الكهرباء (ك.و.س)
+              <span className="h-2.5 w-2.5 bg-orange-500" /> الكهرباء (kwh)
             </button>
           )}
           {hasWater && (
@@ -738,7 +738,7 @@ export const PeopleTab: React.FC<PeopleTabProps> = ({ users, residents, settings
                               <Zap className="h-3.5 w-3.5" /> إجمالي الكهرباء
                             </p>
                             <p className="mt-1 text-lg font-extrabold tabular-nums text-brand-900">
-                              {formatKwh(electricityConsumptionTotal)} ك.و.س
+                              {formatKwh(electricityConsumptionTotal)} kwh
                             </p>
                             <p className="mt-0.5 text-[10px] text-slate-500">{history.electricityReadings.length} قراءة</p>
                           </div>
@@ -788,7 +788,7 @@ export const PeopleTab: React.FC<PeopleTabProps> = ({ users, residents, settings
                                     <p className="truncate font-bold text-slate-900">{c.cycleTitle}</p>
                                     <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
                                       {c.cupsThousandths > 0 ? `${formatWaterCups(c.cupsThousandths)} كوب` : ''}
-                                      {c.elecKwhTenths > 0 ? ` · ${formatKwh(c.elecKwhTenths)} ك.و` : ''}
+                                      {c.elecKwhTenths > 0 ? ` · ${formatKwh(c.elecKwhTenths)} kwh` : ''}
                                       {c.fundFeeAgorot > 0 ? ` · صندوق ${formatCurrency(c.fundFeeAgorot)}` : ''}
                                     </p>
                                   </div>
@@ -815,7 +815,7 @@ export const PeopleTab: React.FC<PeopleTabProps> = ({ users, residents, settings
                                   <div className="min-w-0">
                                     <p className="truncate font-bold text-slate-900">{c.cycleTitle}</p>
                                     <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                                      {formatKwh(c.consumptionTenths)} ك.و
+                                      {formatKwh(c.consumptionTenths)} kwh
                                       {c.serviceFeeAgorot > 0 ? ` · صندوق ${formatCurrency(c.serviceFeeAgorot)}` : ''}
                                       {c.cycleStatus === 'OPEN' ? ' · مفتوحة' : ''}
                                     </p>

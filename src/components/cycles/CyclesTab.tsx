@@ -72,6 +72,24 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
   const [editTitleStr, setEditTitleStr] = useState('');
   const [editTitleErr, setEditTitleErr] = useState('');
   const [cycleSearch, setCycleSearch] = useState('');
+  const [readingsViewCycle, setReadingsViewCycle] = useState<Cycle | null>(null);
+
+  const userMap = useMemo(() => new Map(users.map((u) => [u.id!, u])), [users]);
+
+  const cycleModalReadings = useLiveQuery(async () => {
+    if (!readingsViewCycle?.id) return [];
+    const arr = await db.readings
+      .where('cycle_id')
+      .equals(readingsViewCycle.id)
+      .filter((r) => r.meter_id === readingsViewCycle.meter_id)
+      .toArray();
+    return arr.sort(
+      (a, b) =>
+        a.prev_reading_tenths - b.prev_reading_tenths ||
+        a.curr_reading_tenths - b.curr_reading_tenths ||
+        (a.id ?? 0) - (b.id ?? 0)
+    );
+  }, [readingsViewCycle?.id, readingsViewCycle?.meter_id]);
 
   const filteredClosedCycles = useMemo(() => {
     const term = cycleSearch.trim().toLocaleLowerCase('ar');
@@ -182,7 +200,10 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
       </header>
       {/* Active Cycle */}
       {openCycle ? (
-        <section className="space-y-3 rounded-3xl border border-brand-100 bg-white p-3.5 shadow-sm shadow-brand-900/[0.04] sm:p-4">
+        <section
+          onClick={() => setReadingsViewCycle(openCycle)}
+          className="cursor-pointer space-y-3 rounded-3xl border border-brand-100 bg-white p-3.5 shadow-sm shadow-brand-900/[0.04] transition hover:border-brand-300 sm:p-4"
+        >
           <div className="flex flex-col gap-3 rounded-2xl bg-brand-700 p-4 text-white sm:flex-row sm:items-start sm:justify-between">
             <div>
               <div className="flex flex-wrap items-center gap-2">
@@ -198,7 +219,10 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                 <button
                   type="button"
                   aria-label="تعديل اسم الدورة"
-                  onClick={() => openEditTitle(openCycle)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openEditTitle(openCycle);
+                  }}
                   className="flex h-9 w-9 items-center justify-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white"
                 >
                   <Pencil className="h-3.5 w-3.5" />
@@ -212,21 +236,24 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
             <div className="shrink-0 rounded-xl border border-white/10 bg-white/[0.07] px-3 py-2 text-left">
               <p className="text-[10px] text-white/60">السحب المسجل</p>
               <p className="mt-0.5 text-base font-extrabold tabular-nums text-accent-300">
-                {formatKwh(totalConsumption)} ك.و
+                {formatKwh(totalConsumption)} kwh
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">القراءة الافتتاحية</p><p className="mt-1 font-extrabold tabular-nums text-brand-900">{formatKwh(openCycle.opening_reading_tenths)} ك.و.س</p></div>
-            <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">آخر قراءة رئيسية</p><p className="mt-1 font-extrabold tabular-nums text-brand-900">{formatKwh(lastMainCurr)} ك.و.س</p></div>
+            <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">القراءة الافتتاحية</p><p className="mt-1 font-extrabold tabular-nums text-brand-900">{formatKwh(openCycle.opening_reading_tenths)} kwh</p></div>
+            <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">آخر قراءة رئيسية</p><p className="mt-1 font-extrabold tabular-nums text-brand-900">{formatKwh(lastMainCurr)} kwh</p></div>
             <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">تغطية المستخدمين</p><p className="mt-1 font-extrabold text-brand-900">{coveredUsers} من {users.length} · {readingProgress}%</p><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-secondary-200"><div className="h-full rounded-full bg-accent-400" style={{ width: `${readingProgress}%` }} /></div></div>
             <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">الفجوات المعلّقة</p><p className={`mt-1 font-extrabold ${pendingGaps.length ? 'text-accent-700' : 'text-brand-900'}`}>{pendingGaps.length}</p></div>
           </div>
 
           <button
             type="button"
-            onClick={onStartClosingWizard}
+            onClick={(e) => {
+              e.stopPropagation();
+              onStartClosingWizard?.();
+            }}
             className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-accent-400 px-4 text-sm font-extrabold text-brand-900 shadow-sm transition hover:bg-accent-300"
           >
             <Lock className="h-4 w-4" />
@@ -235,7 +262,10 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
 
           <button
             type="button"
-            onClick={() => setShowScanResults((v) => !v)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowScanResults((v) => !v);
+            }}
             className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-brand-secondary-200 bg-brand-secondary-50 px-4 text-xs font-bold text-brand-800 transition hover:bg-brand-secondary-100"
           >
             <SearchCheck className="h-4 w-4" />
@@ -245,7 +275,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
           </button>
 
           {showScanResults && (
-            <div className="space-y-2 border-t border-slate-100 pt-3">
+            <div onClick={(e) => e.stopPropagation()} className="space-y-2 border-t border-slate-100 pt-3">
               {internalAndOverlapItems.length === 0 ? (
                 <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -268,7 +298,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                       >
                         <div>
                           <p className="font-bold tabular-nums">
-                            تداخل في القراءات: {formatKwh(item.amountTenths)} ك.و (
+                            تداخل في القراءات: {formatKwh(item.amountTenths)} kwh (
                             {formatKwh(item.fromTenths)} ← {formatKwh(item.toTenths)})
                           </p>
                           {(prevU || nextU) && (
@@ -326,7 +356,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                             فجوة غير مسجلة بين القراءات
                           </span>
                           <p className="mt-1 font-bold tabular-nums text-accent-950">
-                            {formatKwh(item.amountTenths)} ك.و ({formatKwh(item.fromTenths)}{' '}
+                            {formatKwh(item.amountTenths)} kwh ({formatKwh(item.fromTenths)}{' '}
                             ← {formatKwh(item.toTenths)})
                           </p>
                           {(prevU || nextU) && (
@@ -433,7 +463,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-accent-600" />
                       <div>
                         <p className="text-sm font-bold tabular-nums text-accent-950">
-                          فجوة {formatKwh(g.gap_tenths)} ك.و ({formatKwh(g.from_reading_tenths)}{' '}
+                          فجوة {formatKwh(g.gap_tenths)} kwh ({formatKwh(g.from_reading_tenths)}{' '}
                           ← {formatKwh(g.to_reading_tenths)})
                         </p>
                         <p className="text-[11px] text-accent-800">
@@ -543,7 +573,8 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
             {filteredClosedCycles.map((c) => (
               <div
                 key={c.id}
-                className="space-y-3 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-brand-900/[0.03]"
+                onClick={() => setReadingsViewCycle(c)}
+                className="cursor-pointer space-y-3 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-brand-900/[0.03] transition hover:border-brand-300"
               >
                 <div className="flex items-center justify-between">
                   <div>
@@ -552,7 +583,10 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                       <button
                         type="button"
                         aria-label="تعديل اسم الدورة"
-                        onClick={() => openEditTitle(c)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditTitle(c);
+                        }}
                         className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-brand-700"
                       >
                         <Pencil className="h-3.5 w-3.5" />
@@ -566,7 +600,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                   <div className="text-left">
                     <p className="text-xs font-bold tabular-nums text-brand-700">
                       {c.bill_kwh_tenths !== null
-                        ? `${formatKwh(c.bill_kwh_tenths)} ك.و`
+                        ? `${formatKwh(c.bill_kwh_tenths)} kwh`
                         : '—'}
                     </p>
                     <p className="text-[11px] tabular-nums text-slate-500">
@@ -577,7 +611,10 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2">
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex flex-wrap gap-2 border-t border-slate-100 pt-2"
+                >
                   <button
                     type="button"
                     onClick={() => setFinalViewCycle(c)}
@@ -708,6 +745,59 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
         onClose={() => setEditingReading(null)}
         onSaved={() => setEditingReading(null)}
       />
+
+      <Modal
+        open={!!readingsViewCycle}
+        onClose={() => setReadingsViewCycle(null)}
+        title={`قراءات الدورة — ${readingsViewCycle?.title ?? ''}`}
+        maxWidthClass="max-w-xl"
+      >
+        <div className="space-y-3 text-xs">
+          <div className="flex items-center justify-between rounded-xl bg-brand-50 px-3 py-2">
+            <span className="font-bold text-brand-900">
+              {cycleModalReadings?.length ?? 0} قراءة مسجلة
+            </span>
+            <span className="text-[11px] text-slate-500">مرتبة حسب قراءة الساعة</span>
+          </div>
+          {!cycleModalReadings || cycleModalReadings.length === 0 ? (
+            <p className="rounded-2xl bg-slate-50 p-4 text-center text-slate-500">
+              لا توجد قراءات مسجلة في هذه الدورة.
+            </p>
+          ) : (
+            <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+              {cycleModalReadings.map((r) => {
+                const u = userMap.get(r.user_id);
+                return (
+                  <div
+                    key={r.id ?? `${r.user_id}-${r.recorded_at}-${r.prev_reading_tenths}`}
+                    className="rounded-xl border border-slate-200 bg-white p-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900">
+                        {u?.name ?? 'مستخدم غير معروف'}
+                      </span>
+                      <span className="text-[11px] text-slate-400">
+                        {formatDateTimeAr(r.recorded_at)}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between gap-2 tabular-nums">
+                      <span className="font-semibold text-slate-600">
+                        {formatKwh(r.prev_reading_tenths)} ← {formatKwh(r.curr_reading_tenths)}
+                      </span>
+                      <span className="font-bold text-brand-800" dir="ltr">
+                        {formatKwh(r.consumption_tenths)} kwh
+                      </span>
+                    </div>
+                    {r.notes && (
+                      <p className="mt-1 text-[11px] text-slate-500">ملاحظة: {r.notes}</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 };

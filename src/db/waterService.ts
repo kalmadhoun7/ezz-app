@@ -1535,7 +1535,7 @@ export function buildWaterInvoiceMessage(params: {
     const elecCost = formatCurrencyCompact(row.electricityAmountAgorot);
     if (showConsumption && row.electricityKwhTenths > 0) {
       lines.push(
-        `الكهرباء: ${formatKwh(row.electricityKwhTenths)} ك.و ${elecCost} ش`
+        `الكهرباء: ${formatKwh(row.electricityKwhTenths)} kwh ${elecCost} ش`
       );
     } else {
       lines.push(`الكهرباء: ${elecCost} ش`);

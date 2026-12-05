@@ -286,6 +286,8 @@ export function App() {
                 openCycle={openWaterCycle}
                 readings={openWaterReadings}
                 residents={waterResidents}
+                electricityCycles={meterCycles}
+                settings={settings}
                 preselectedResidentId={preselectedResidentId}
                 onGoToCycles={() => setActiveTab('cycles')}
                 onGoToSettings={() => setActiveTab('people')}

@@ -7,20 +7,24 @@ import { UserSearchSelect } from '../common/UserSearchSelect';
 import { InlineFeedback } from '../common/InlineFeedback';
 import { EditWaterReadingModal } from './EditWaterReadingModal';
 import {
+  computeWaterCyclePricing,
   deleteWaterReading,
+  getElectricityUserCycleBreakdown,
   getLastWaterReadingForResident,
   saveWaterCycleTempReadings,
   saveWaterReading,
   sortWaterResidentsByCustomOrder,
 } from '../../db/waterService';
-import { formatDateTimeAr, formatWaterCups, toDateTimeLocalValue } from '../../utils/format';
+import { formatCurrency, formatDateTimeAr, formatWaterCups, toDateTimeLocalValue } from '../../utils/format';
 import { parseWaterToThousandths } from '../../utils/math';
-import type { WaterCycle, WaterReading, WaterResident } from '../../types/models';
+import type { Cycle, Settings, WaterCycle, WaterReading, WaterResident } from '../../types/models';
 
 interface WaterAddReadingTabProps {
   openCycle: WaterCycle | undefined;
   readings?: WaterReading[];
   residents: WaterResident[];
+  electricityCycles?: Cycle[];
+  settings?: Settings;
   preselectedResidentId?: number | null;
   onGoToCycles: () => void;
   onGoToSettings: () => void;
@@ -61,6 +65,8 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
   openCycle,
   readings = [],
   residents,
+  electricityCycles = [],
+  settings,
   preselectedResidentId,
   onGoToCycles,
   onGoToSettings,
@@ -182,8 +188,10 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
     getLastWaterReadingForResident(selectedResidentId, openCycle.id).then((last) => {
       if (!cancelled) {
         const f = formatWaterCups(last);
+        const tempRaw = tempWaterInputs[selectedResidentId];
+        const tempParsed = tempRaw !== undefined ? parseWaterToThousandths(tempRaw) : null;
         setPrevStr(f);
-        setCurrStr(f);
+        setCurrStr(tempParsed !== null && tempParsed > last ? formatWaterCups(tempParsed) : f);
       }
     });
     return () => {
@@ -278,7 +286,83 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
       ),
     [readings]
   );
-  const visibleReadings = showAllOpenReadings ? recentReadings : recentReadings.slice(0, 5);
+
+  const tempReadingsList = useMemo(() => {
+    if (!previousWaterByResident) return [];
+    const list: Array<WaterReading & { isTemp: true }> = [];
+    for (const r of orderedResidents) {
+      if (r.id === undefined) continue;
+      const prevThousandths = previousWaterByResident[r.id] ?? 0;
+      const rawInput = tempWaterInputs[r.id];
+      if (rawInput === undefined) continue;
+      const parsed = parseWaterToThousandths(rawInput);
+      if (parsed === null || parsed <= prevThousandths) continue;
+      list.push({
+        water_cycle_id: openCycle?.id ?? 0,
+        resident_id: r.id,
+        prev_reading_thousandths: prevThousandths,
+        curr_reading_thousandths: parsed,
+        consumption_thousandths: parsed - prevThousandths,
+        recorded_at: openCycle?.start_date ?? new Date().toISOString(),
+        notes: '',
+        isTemp: true,
+      });
+    }
+    return list;
+  }, [orderedResidents, previousWaterByResident, tempWaterInputs, openCycle?.id, openCycle?.start_date]);
+
+  const combinedReadings = useMemo(
+    () => [
+      ...recentReadings.map((r) => ({ ...r, isTemp: false as const })),
+      ...tempReadingsList,
+    ],
+    [recentReadings, tempReadingsList]
+  );
+  const visibleReadings = showAllOpenReadings ? combinedReadings : combinedReadings.slice(0, 5);
+
+  const totalCups = useMemo(
+    () => combinedReadings.reduce((sum, r) => sum + r.consumption_thousandths, 0),
+    [combinedReadings]
+  );
+  const targetElecCycleId =
+    openCycle?.linked_electricity_cycle_id ??
+    electricityCycles.find((c) => c.status === 'OPEN')?.id ??
+    null;
+  const sourceElecUserId =
+    openCycle?.source_electricity_user_id ??
+    settings?.water_source_electricity_user_id ??
+    null;
+  const buildingBreakdown = useLiveQuery(async () => {
+    if (!targetElecCycleId || !sourceElecUserId) return null;
+    return getElectricityUserCycleBreakdown(targetElecCycleId, sourceElecUserId);
+  }, [targetElecCycleId, sourceElecUserId, readings.length, electricityCycles]);
+  const readingByResident = useMemo(() => {
+    const map = new Map<number, WaterReading>();
+    for (const r of combinedReadings) {
+      const existing = map.get(r.resident_id);
+      if (!existing) {
+        map.set(r.resident_id, { ...r });
+      } else {
+        map.set(r.resident_id, {
+          ...existing,
+          curr_reading_thousandths: Math.max(existing.curr_reading_thousandths, r.curr_reading_thousandths),
+          consumption_thousandths: existing.consumption_thousandths + r.consumption_thousandths,
+        });
+      }
+    }
+    return map;
+  }, [combinedReadings]);
+  const estimatedPricePerCupAgorot = useMemo(() => {
+    if (!buildingBreakdown || totalCups <= 0) return 0;
+    return computeWaterCyclePricing({
+      residents,
+      readingByResident,
+      buildingGrossAgorot: buildingBreakdown.grossAmountAgorot,
+      buildingNetAgorot: buildingBreakdown.netAmountAgorot,
+      discountMode: 'NET_BUILDING_BILL',
+    }).standardPricePerCupAgorot;
+  }, [buildingBreakdown, totalCups, residents, readingByResident]);
+  const currencySymbol = settings?.currency_symbol ?? '₪';
 
   return (
     <div className="space-y-4 pb-4">
@@ -286,7 +370,10 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
         <div>
           <p className="text-xs font-bold text-brand-secondary-700">{openCycle.title}</p>
           <h2 className="mt-0.5 text-lg font-extrabold text-brand-900">قراءات المياه</h2>
-          <p className="text-xs text-slate-500">{readings.length} قراءة مسجلة في الدورة المفتوحة</p>
+          <p className="text-xs text-slate-500">
+            {combinedReadings.length} قراءة في الدورة المفتوحة
+            {tempReadingsList.length > 0 ? ` (${tempReadingsList.length} مؤقتة)` : ''}
+          </p>
         </div>
         <button
           type="button"
@@ -308,11 +395,30 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
         <div className="flex items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-extrabold text-brand-900">قراءات دورة المياه المفتوحة</h3>
-            <p className="mt-0.5 text-xs text-slate-500">{readings.length} قراءة مسجلة، الأحدث أولاً</p>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {combinedReadings.length} قراءة، الأحدث أولاً
+              {tempReadingsList.length > 0 ? ` (${tempReadingsList.length} مؤقتة)` : ''}
+            </p>
           </div>
           <span className="rounded-full bg-brand-secondary-100 px-3 py-1 text-xs font-bold text-brand-800">
-            {readings.length}
+            {combinedReadings.length}
           </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-2xl bg-brand-secondary-50 p-3">
+            <p className="text-[11px] text-slate-500">سعر الكوب التقديري</p>
+            <p className="mt-1 text-sm font-extrabold tabular-nums text-brand-900">
+              {totalCups > 0 && buildingBreakdown
+                ? `${formatCurrency(estimatedPricePerCupAgorot)} ${currencySymbol}`
+                : '—'}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-brand-secondary-50 p-3">
+            <p className="text-[11px] text-slate-500">مجموع الأكواب</p>
+            <p className="mt-1 text-sm font-extrabold tabular-nums text-brand-900">
+              {formatWaterCups(totalCups)} كوب
+            </p>
+          </div>
         </div>
         {visibleReadings.length === 0 ? (
           <p className="rounded-2xl bg-brand-secondary-50 p-4 text-center text-sm text-slate-500">
@@ -324,54 +430,79 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
               const resident = residents.find((item) => item.id === reading.resident_id);
               return (
                 <article
-                  key={reading.id}
+                  key={reading.isTemp ? `temp-${reading.resident_id}` : reading.id}
                   className="rounded-2xl border border-brand-secondary-200 bg-brand-secondary-50 p-3"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-extrabold text-brand-900">
-                        {resident?.name ?? 'ساكن غير معروف'}
-                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-extrabold text-brand-900">
+                          {resident?.name ?? 'ساكن غير معروف'}
+                        </p>
+                        {reading.isTemp && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                            مؤقتة
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-0.5 text-[11px] text-slate-500">
-                        {formatDateTimeAr(reading.recorded_at)}
+                        {reading.isTemp ? 'قراءة من العداد الحيوي المؤقت' : formatDateTimeAr(reading.recorded_at)}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <span className="ml-1 rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-bold text-white">
                         {formatWaterCups(reading.consumption_thousandths)} كوب
                       </span>
-                      <button
-                        type="button"
-                        aria-label={`إضافة قراءة جديدة لـ ${resident?.name ?? ''}`}
-                        title="إضافة قراءة جديدة لهذا الساكن"
-                        onClick={() => {
-                          setSelectedResidentId(reading.resident_id);
-                          setError('');
-                          setAddModalOpen(true);
-                        }}
-                        className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-400 text-brand-900 hover:bg-accent-300"
-                      >
-                        <Plus className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`تعديل قراءة ${resident?.name ?? ''}`}
-                        onClick={() => setEditingReading(reading)}
-                        className="flex h-10 w-10 items-center justify-center rounded-xl text-brand-700 hover:bg-brand-secondary-200"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`حذف قراءة ${resident?.name ?? ''}`}
-                        onClick={async () => {
-                          if (!window.confirm('هل تريد حذف قراءة المياه هذه؟')) return;
-                          await deleteWaterReading(reading.id!);
-                        }}
-                        className="flex h-10 w-10 items-center justify-center rounded-xl text-rose-600 hover:bg-rose-50"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {reading.isTemp ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedResidentId(reading.resident_id);
+                            setPrevStr(formatThousandthsToInput(reading.prev_reading_thousandths));
+                            setCurrStr(formatThousandthsToInput(reading.curr_reading_thousandths));
+                            setError('');
+                            setAddModalOpen(true);
+                          }}
+                          className="min-h-10 rounded-xl bg-accent-400 px-3 text-xs font-extrabold text-brand-900 hover:bg-accent-300"
+                        >
+                          حفظ فعلية
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            aria-label={`إضافة قراءة جديدة لـ ${resident?.name ?? ''}`}
+                            title="إضافة قراءة جديدة لهذا الساكن"
+                            onClick={() => {
+                              setSelectedResidentId(reading.resident_id);
+                              setError('');
+                              setAddModalOpen(true);
+                            }}
+                            className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-400 text-brand-900 hover:bg-accent-300"
+                          >
+                            <Plus className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`تعديل قراءة ${resident?.name ?? ''}`}
+                            onClick={() => setEditingReading(reading)}
+                            className="flex h-10 w-10 items-center justify-center rounded-xl text-brand-700 hover:bg-brand-secondary-200"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`حذف قراءة ${resident?.name ?? ''}`}
+                            onClick={async () => {
+                              if (!window.confirm('هل تريد حذف قراءة المياه هذه؟')) return;
+                              await deleteWaterReading(reading.id!);
+                            }}
+                            className="flex h-10 w-10 items-center justify-center rounded-xl text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
@@ -388,13 +519,13 @@ export const WaterAddReadingTab: React.FC<WaterAddReadingTabProps> = ({
             })}
           </div>
         )}
-        {readings.length > 5 && (
+        {combinedReadings.length > 5 && (
           <button
             type="button"
             onClick={() => setShowAllOpenReadings((value) => !value)}
             className="min-h-10 w-full rounded-xl border border-brand-secondary-300 text-sm font-bold text-brand-800"
           >
-            {showAllOpenReadings ? 'عرض أحدث 5 قراءات' : `عرض كل القراءات (${readings.length})`}
+            {showAllOpenReadings ? 'عرض أحدث 5 قراءات' : `عرض كل القراءات (${combinedReadings.length})`}
           </button>
         )}
       </section>

@@ -165,7 +165,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <div className="px-1">
               <p className="text-[10px] text-white/65 sm:text-[11px]">إجمالي الاستهلاك</p>
               <p className="mt-1 text-sm font-extrabold tabular-nums text-accent-300 sm:text-base">
-                {formatKwh(totalConsumptionTenths)} ك.و
+                {formatKwh(totalConsumptionTenths)} kwh
               </p>
             </div>
           </div>
@@ -265,7 +265,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   <div className="flex items-center gap-2">
                     <div className="text-left tabular-nums">
                       <p className="text-sm font-extrabold text-brand-700">
-                        {formatKwh(g.totalKwhTenths)} ك.و
+                        {formatKwh(g.totalKwhTenths)} kwh
                       </p>
                       <p className="text-[11px] font-semibold text-slate-500">
                         {formatCurrency(estAmount)} {settings.currency_symbol}
