@@ -17,8 +17,10 @@ import { db } from '../../db/database';
 import { formatCurrency, formatDateAr, formatDateTimeAr, formatKwh } from '../../utils/format';
 import {
   addReading,
+  reconcileAllPendingGapsInCycle,
   resolveOverlapBetweenReadings,
   resolvePendingGapToUser,
+  upsertScannedGapToPending,
 } from '../../db/readingService';
 import { updateCycleTitle } from '../../db/cycleService';
 import {
@@ -67,6 +69,7 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
   const [editingClosedCycle, setEditingClosedCycle] = useState<Cycle | null>(null);
   const [reopenError, setReopenError] = useState('');
   const [showScanResults, setShowScanResults] = useState(false);
+  const [scanFeedback, setScanFeedback] = useState('');
   const [editingReading, setEditingReading] = useState<Reading | null>(null);
   const [editingCycle, setEditingCycle] = useState<Cycle | null>(null);
   const [editTitleStr, setEditTitleStr] = useState('');
@@ -262,9 +265,30 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
 
           <button
             type="button"
-            onClick={(e) => {
+            onClick={async (e) => {
               e.stopPropagation();
-              setShowScanResults((v) => !v);
+              const nextOpen = !showScanResults;
+              setScanFeedback('');
+              if (nextOpen && openCycle?.id) {
+                const { resolvedCount, shrunkCount } = await reconcileAllPendingGapsInCycle(
+                  openCycle.id,
+                  openCycle.meter_id
+                );
+                if (resolvedCount > 0 && shrunkCount > 0) {
+                  setScanFeedback(
+                    `تمت إزالة ${resolvedCount} فجوة وتقليص ${shrunkCount} فجوة معلقة لأن القراءات الحالية تغطيها.`
+                  );
+                } else if (resolvedCount > 0) {
+                  setScanFeedback(
+                    `تمت إزالة ${resolvedCount} فجوة معلقة لأن القراءات الحالية تغطيها بالكامل.`
+                  );
+                } else if (shrunkCount > 0) {
+                  setScanFeedback(
+                    `تم تقليص ${shrunkCount} فجوة معلقة بعد مطابقة القراءات الحالية.`
+                  );
+                }
+              }
+              setShowScanResults(nextOpen);
             }}
             className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-brand-secondary-200 bg-brand-secondary-50 px-4 text-xs font-bold text-brand-800 transition hover:bg-brand-secondary-100"
           >
@@ -276,6 +300,12 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
 
           {showScanResults && (
             <div onClick={(e) => e.stopPropagation()} className="space-y-2 border-t border-slate-100 pt-3">
+              {scanFeedback && (
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-bold text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>{scanFeedback}</span>
+                </div>
+              )}
               {internalAndOverlapItems.length === 0 ? (
                 <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -298,8 +328,11 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                       >
                         <div>
                           <p className="font-bold tabular-nums">
-                            تداخل في القراءات: {formatKwh(item.amountTenths)} kwh (
-                            {formatKwh(item.fromTenths)} ← {formatKwh(item.toTenths)})
+                            تداخل في القراءات:{' '}
+                            <bdi dir="rtl">
+                              ({formatKwh(item.fromTenths)} ← {formatKwh(item.toTenths)})
+                            </bdi>{' '}
+                            <bdi dir="ltr">{formatKwh(item.amountTenths)} kwh</bdi>
                           </p>
                           {(prevU || nextU) && (
                             <p className="mt-0.5 text-[11px] text-rose-700">
@@ -345,19 +378,28 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                     );
                   }
 
+                  const hasOverlappingPending = pendingGaps.some(
+                    (g) =>
+                      g.status === 'PENDING' &&
+                      g.from_reading_tenths < item.toTenths &&
+                      g.to_reading_tenths > item.fromTenths
+                  );
+
                   return (
                     <div
                       key={item.key}
                       className="space-y-2 rounded-xl border border-accent-200 bg-accent-50 p-3 text-xs"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <span className="inline-block rounded-md bg-accent-200/70 px-1.5 py-0.5 text-[10px] font-bold text-accent-950">
                             فجوة غير مسجلة بين القراءات
                           </span>
                           <p className="mt-1 font-bold tabular-nums text-accent-950">
-                            {formatKwh(item.amountTenths)} kwh ({formatKwh(item.fromTenths)}{' '}
-                            ← {formatKwh(item.toTenths)})
+                            <bdi dir="rtl">
+                              ({formatKwh(item.fromTenths)} ← {formatKwh(item.toTenths)})
+                            </bdi>{' '}
+                            • <bdi dir="ltr">{formatKwh(item.amountTenths)} kwh</bdi>
                           </p>
                           {(prevU || nextU) && (
                             <p className="text-[11px] text-accent-800">
@@ -367,17 +409,42 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                             </p>
                           )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setAssigningInternalKey(
-                              assigningInternalKey === item.key ? null : item.key
-                            )
-                          }
-                          className="min-h-[44px] rounded-xl bg-accent-600 px-3 text-xs font-bold text-white hover:bg-accent-700"
-                        >
-                          إسناد لمستخدم
-                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!openCycle?.id) return;
+                              const result = await upsertScannedGapToPending(
+                                openCycle.id,
+                                openCycle.meter_id,
+                                item.fromTenths,
+                                item.toTenths,
+                                item.detectedAt
+                              );
+                              setScanFeedback(
+                                result === 'MERGED'
+                                  ? 'تم دمج الفجوة مع الفجوة المعلقة بنجاح'
+                                  : 'تمت إضافة الفجوة إلى الفجوات المعلقة'
+                              );
+                            }}
+                            className="min-h-[44px] rounded-xl border border-brand-300 bg-white px-3 text-xs font-bold text-brand-900 hover:bg-brand-50"
+                          >
+                            {hasOverlappingPending
+                              ? 'دمج مع الفجوة المعلقة'
+                              : 'إضافة للفجوات المعلقة'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAssigningInternalKey(
+                                assigningInternalKey === item.key ? null : item.key
+                              )
+                            }
+                            className="min-h-[44px] rounded-xl bg-accent-600 px-3 text-xs font-bold text-white hover:bg-accent-700"
+                          >
+                            إسناد لمستخدم
+                          </button>
+                        </div>
                       </div>
 
                       {assigningInternalKey === item.key && users.length > 0 && (
@@ -463,8 +530,11 @@ export const CyclesTab: React.FC<CyclesTabProps> = ({
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-accent-600" />
                       <div>
                         <p className="text-sm font-bold tabular-nums text-accent-950">
-                          فجوة {formatKwh(g.gap_tenths)} kwh ({formatKwh(g.from_reading_tenths)}{' '}
-                          ← {formatKwh(g.to_reading_tenths)})
+                          فجوة{' '}
+                          <bdi dir="rtl">
+                            ({formatKwh(g.from_reading_tenths)} ← {formatKwh(g.to_reading_tenths)})
+                          </bdi>{' '}
+                          • <bdi dir="ltr">{formatKwh(g.gap_tenths)} kwh</bdi>
                         </p>
                         <p className="text-[11px] text-accent-800">
                           اكتُشفت في {formatDateTimeAr(g.detected_at)}

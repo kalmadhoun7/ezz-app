@@ -604,13 +604,16 @@ export async function reconcilePendingGapsWithReading(
   mainMeterId: number,
   newPrev: number,
   newCurr: number
-): Promise<void> {
-  if (newCurr <= newPrev) return;
+): Promise<{ resolvedCount: number; shrunkCount: number }> {
+  if (newCurr <= newPrev) return { resolvedCount: 0, shrunkCount: 0 };
   const gaps = await db.pending_gaps
     .where('cycle_id')
     .equals(cycleId)
     .filter((g) => g.meter_id === mainMeterId && g.status === 'PENDING')
     .toArray();
+
+  let resolvedCount = 0;
+  let shrunkCount = 0;
 
   for (const g of gaps) {
     if (g.id === undefined) continue;
@@ -623,16 +626,19 @@ export async function reconcilePendingGapsWithReading(
         status: 'RESOLVED',
         resolved_note: 'تمت التغطية بقراءة جديدة',
       });
+      resolvedCount++;
     } else if (newPrev <= g.from_reading_tenths && newCurr < g.to_reading_tenths) {
       await db.pending_gaps.update(g.id, {
         from_reading_tenths: newCurr,
         gap_tenths: g.to_reading_tenths - newCurr,
       });
+      shrunkCount++;
     } else if (newPrev > g.from_reading_tenths && newCurr >= g.to_reading_tenths) {
       await db.pending_gaps.update(g.id, {
         to_reading_tenths: newPrev,
         gap_tenths: newPrev - g.from_reading_tenths,
       });
+      shrunkCount++;
     } else {
       await db.pending_gaps.update(g.id, {
         to_reading_tenths: newPrev,
@@ -648,6 +654,206 @@ export async function reconcilePendingGapsWithReading(
         status: 'PENDING',
         resolved_note: '',
       });
+      shrunkCount++;
     }
   }
+
+  return { resolvedCount, shrunkCount };
+}
+
+/**
+ * Reconciles all PENDING gaps in a cycle against all current main readings.
+ * Returns how many pending gaps were resolved (removed) or shrunk.
+ */
+export async function reconcileAllPendingGapsInCycle(
+  cycleId: number,
+  mainMeterId: number
+): Promise<{ resolvedCount: number; shrunkCount: number }> {
+  return db.transaction('rw', [db.readings, db.pending_gaps], async () => {
+    const beforeGaps = await db.pending_gaps
+      .where('cycle_id')
+      .equals(cycleId)
+      .filter((g) => g.meter_id === mainMeterId && g.status === 'PENDING')
+      .toArray();
+
+    if (beforeGaps.length === 0) {
+      return { resolvedCount: 0, shrunkCount: 0 };
+    }
+
+    const readings = await db.readings
+      .where('cycle_id')
+      .equals(cycleId)
+      .filter((r) => r.meter_id === mainMeterId)
+      .toArray();
+
+    for (const r of readings) {
+      await reconcilePendingGapsWithReading(
+        cycleId,
+        mainMeterId,
+        r.prev_reading_tenths,
+        r.curr_reading_tenths
+      );
+    }
+
+    const afterGaps = await db.pending_gaps
+      .where('cycle_id')
+      .equals(cycleId)
+      .filter((g) => g.meter_id === mainMeterId && g.status === 'PENDING')
+      .toArray();
+
+    const afterMap = new Map(afterGaps.map((g) => [g.id!, g]));
+    let resolvedCount = 0;
+    let shrunkCount = 0;
+    for (const prev of beforeGaps) {
+      if (prev.id === undefined) continue;
+      const next = afterMap.get(prev.id);
+      if (!next) {
+        resolvedCount++;
+      } else if (next.gap_tenths < prev.gap_tenths) {
+        shrunkCount++;
+      }
+    }
+
+    return { resolvedCount, shrunkCount };
+  });
+}
+
+/**
+ * Merges a specific scanned gap [gapFrom, gapTo] with any overlapping PENDING gaps
+ * for (cycleId, mainMeterId), or adds it as a new PENDING gap if none overlap.
+ */
+export async function upsertScannedGapToPending(
+  cycleId: number,
+  mainMeterId: number,
+  gapFrom: number,
+  gapTo: number,
+  detectedAt?: string
+): Promise<'MERGED' | 'ADDED'> {
+  const gapTenths = gapTo - gapFrom;
+  return db.transaction('rw', [db.pending_gaps], async () => {
+    const pendingGaps = await db.pending_gaps
+      .where('cycle_id')
+      .equals(cycleId)
+      .filter((g) => g.meter_id === mainMeterId && g.status === 'PENDING')
+      .toArray();
+
+    const matching = pendingGaps.filter(
+      (g) =>
+        g.id !== undefined &&
+        g.from_reading_tenths < gapTo &&
+        g.to_reading_tenths > gapFrom
+    );
+
+    if (matching.length > 0) {
+      const primary = matching[0];
+      await db.pending_gaps.update(primary.id!, {
+        from_reading_tenths: gapFrom,
+        to_reading_tenths: gapTo,
+        gap_tenths: gapTenths,
+      });
+      for (const extra of matching.slice(1)) {
+        await db.pending_gaps.delete(extra.id!);
+      }
+      return 'MERGED';
+    }
+
+    await db.pending_gaps.add({
+      cycle_id: cycleId,
+      meter_id: mainMeterId,
+      from_reading_tenths: gapFrom,
+      to_reading_tenths: gapTo,
+      gap_tenths: gapTenths,
+      detected_at: detectedAt || new Date().toISOString(),
+      status: 'PENDING',
+      resolved_note: '',
+    });
+    return 'ADDED';
+  });
+}
+
+/**
+ * Scans all in-cycle main readings against openingReadingTenths:
+ * - For each unrecorded gap [gapFrom, gapTo] with no reading inside it:
+ *   - If one or more PENDING gaps overlap [gapFrom, gapTo], merges them into ONE PENDING gap [gapFrom, gapTo].
+ *   - If no PENDING gap overlaps [gapFrom, gapTo] (i.e. separated by a reading), adds a new PENDING gap.
+ */
+export async function syncCycleGapsToPending(
+  cycleId: number,
+  mainMeterId: number,
+  openingReadingTenths: number
+): Promise<void> {
+  await db.transaction('rw', [db.readings, db.pending_gaps], async () => {
+    const readings = await db.readings
+      .where('cycle_id')
+      .equals(cycleId)
+      .filter((r) => r.meter_id === mainMeterId)
+      .toArray();
+
+    readings.sort(
+      (a, b) =>
+        a.prev_reading_tenths - b.prev_reading_tenths ||
+        a.curr_reading_tenths - b.curr_reading_tenths ||
+        (a.id ?? 0) - (b.id ?? 0)
+    );
+
+    const pendingGaps = await db.pending_gaps
+      .where('cycle_id')
+      .equals(cycleId)
+      .filter((g) => g.meter_id === mainMeterId && g.status === 'PENDING')
+      .toArray();
+
+    const handledGapIds = new Set<number>();
+    let cursor = openingReadingTenths;
+
+    for (const r of readings) {
+      if (r.prev_reading_tenths > cursor) {
+        const gapFrom = cursor;
+        const gapTo = r.prev_reading_tenths;
+        const gapTenths = gapTo - gapFrom;
+
+        const matching = pendingGaps.filter(
+          (g) =>
+            g.id !== undefined &&
+            !handledGapIds.has(g.id) &&
+            g.from_reading_tenths < gapTo &&
+            g.to_reading_tenths > gapFrom
+        );
+
+        if (matching.length > 0) {
+          const primary = matching[0];
+          handledGapIds.add(primary.id!);
+          if (
+            primary.from_reading_tenths !== gapFrom ||
+            primary.to_reading_tenths !== gapTo ||
+            primary.gap_tenths !== gapTenths
+          ) {
+            await db.pending_gaps.update(primary.id!, {
+              from_reading_tenths: gapFrom,
+              to_reading_tenths: gapTo,
+              gap_tenths: gapTenths,
+            });
+          }
+          for (const extra of matching.slice(1)) {
+            handledGapIds.add(extra.id!);
+            await db.pending_gaps.delete(extra.id!);
+          }
+        } else {
+          await db.pending_gaps.add({
+            cycle_id: cycleId,
+            meter_id: mainMeterId,
+            from_reading_tenths: gapFrom,
+            to_reading_tenths: gapTo,
+            gap_tenths: gapTenths,
+            detected_at: r.recorded_at || new Date().toISOString(),
+            status: 'PENDING',
+            resolved_note: '',
+          });
+        }
+      }
+
+      if (r.curr_reading_tenths > cursor) {
+        cursor = r.curr_reading_tenths;
+      }
+    }
+  });
 }

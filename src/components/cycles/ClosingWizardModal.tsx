@@ -810,8 +810,11 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                             className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900"
                           >
                             <p className="font-bold tabular-nums">
-                              تداخل بين المستخدمين: {formatKwh(item.amountTenths)} kwh (
-                              {formatKwh(item.fromTenths)} ← {formatKwh(item.toTenths)})
+                              تداخل بين المستخدمين:{' '}
+                              <bdi dir="rtl">
+                                ({formatKwh(item.fromTenths)} ← {formatKwh(item.toTenths)})
+                              </bdi>{' '}
+                              • <bdi dir="ltr">{formatKwh(item.amountTenths)} kwh</bdi>
                             </p>
                             {(prevU || nextU) && (
                               <p className="mt-0.5 text-[11px] text-rose-700">
@@ -843,9 +846,10 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                               {kindLabel}
                             </span>
                             <p className="mt-1 font-bold tabular-nums text-accent-950">
-                              {formatKwh(item.amountTenths)} kwh (من{' '}
-                              {formatKwh(item.fromTenths)} ← إلى{' '}
-                              {formatKwh(item.toTenths)})
+                              <bdi dir="rtl">
+                                (من {formatKwh(item.fromTenths)} ← إلى {formatKwh(item.toTenths)})
+                              </bdi>{' '}
+                              • <bdi dir="ltr">{formatKwh(item.amountTenths)} kwh</bdi>
                             </p>
                             {(prevU || nextU) && (
                               <p className="text-[11px] text-accent-800">
