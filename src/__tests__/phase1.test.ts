@@ -8,6 +8,8 @@ import {
   deleteReading,
   detectMainMeterGap,
   detectMainMeterOverlap,
+  reconcileAllPendingGapsInCycle,
+  syncCycleGapsToPending,
   updateReading,
 } from '../db/readingService';
 import { normalizeDigits, sanitizeDecimalInput } from '../utils/digits';
@@ -312,5 +314,126 @@ describe('Phase 1 — Core Math, Digits & Data Layer', () => {
     );
 
     expect((await db.pending_gaps.where('status').equals('PENDING').count())).toBe(0);
+  });
+
+  it('syncCycleGapsToPending merges contiguous unseparated gaps and adds separate gaps to pending_gaps', async () => {
+    const mainId = await addMeter({
+      name: 'رئيسي',
+      type: 'MAIN',
+      parent_meter_id: null,
+      default_user_id: null,
+    });
+    const u1 = await addUser({ name: 'أحمد' });
+    const cycleId = await openNewCycle({
+      meter_id: mainId,
+      title: 'دورة فحص الفجوات',
+      opening_reading_tenths: 10000,
+      kwh_price_agorot: 60,
+    });
+
+    // Reading 1: 1000.0 -> 1005.0 (saved)
+    const { readingId: r1 } = await addReading(
+      {
+        cycle_id: cycleId,
+        meter_id: mainId,
+        user_id: u1,
+        prev_reading_tenths: 10000,
+        curr_reading_tenths: 10050,
+        recorded_at: '2026-12-01T10:00:00.000Z',
+      },
+      { mode: 'NONE' },
+      'KEEP_AS_IS'
+    );
+
+    // Reading 2: 1010.0 -> 1015.0 with pending gap [1005.0 -> 1010.0]
+    await addReading(
+      {
+        cycle_id: cycleId,
+        meter_id: mainId,
+        user_id: u1,
+        prev_reading_tenths: 10100,
+        curr_reading_tenths: 10150,
+        recorded_at: '2026-12-02T10:00:00.000Z',
+      },
+      { mode: 'PENDING_GAP' },
+      'KEEP_AS_IS'
+    );
+
+    // Delete Reading 1 so actual gap becomes [1000.0 -> 1010.0] containing existing pending [1005.0 -> 1010.0]
+    await deleteReading(r1);
+
+    // Also add Reading 3: 1020.0 -> 1025.0 with mode NONE (creates an unrecorded gap [1015.0 -> 1020.0] separated by Reading 2)
+    await addReading(
+      {
+        cycle_id: cycleId,
+        meter_id: mainId,
+        user_id: u1,
+        prev_reading_tenths: 10200,
+        curr_reading_tenths: 10250,
+        recorded_at: '2026-12-03T10:00:00.000Z',
+      },
+      { mode: 'NONE' },
+      'KEEP_AS_IS'
+    );
+
+    await syncCycleGapsToPending(cycleId, mainId, 10000);
+
+    const pending = (await db.pending_gaps.where('status').equals('PENDING').toArray()).sort(
+      (a, b) => a.from_reading_tenths - b.from_reading_tenths
+    );
+    expect(pending.length).toBe(2);
+    // Merged gap: 1000.0 -> 1010.0
+    expect(pending[0].from_reading_tenths).toBe(10000);
+    expect(pending[0].to_reading_tenths).toBe(10100);
+    expect(pending[0].gap_tenths).toBe(100);
+    // New separated gap: 1015.0 -> 1020.0
+    expect(pending[1].from_reading_tenths).toBe(10150);
+    expect(pending[1].to_reading_tenths).toBe(10200);
+    expect(pending[1].gap_tenths).toBe(50);
+  });
+
+  it('updateReading and reconcileAllPendingGapsInCycle resolve or shrink pending gaps when edited back', async () => {
+    const mainId = await addMeter({
+      name: 'رئيسي',
+      type: 'MAIN',
+      parent_meter_id: null,
+      default_user_id: null,
+    });
+    const u1 = await addUser({ name: 'عمارة الحرمين' });
+    const cycleId = await openNewCycle({
+      meter_id: mainId,
+      title: 'دورة تعديل القراءة',
+      opening_reading_tenths: 17024,
+      kwh_price_agorot: 60,
+    });
+
+    // Add reading 1703.4 -> 1705.4 with pending gap 1702.4 -> 1703.4
+    const { readingId } = await addReading(
+      {
+        cycle_id: cycleId,
+        meter_id: mainId,
+        user_id: u1,
+        prev_reading_tenths: 17034,
+        curr_reading_tenths: 17054,
+        recorded_at: '2026-12-05T10:00:00.000Z',
+      },
+      { mode: 'PENDING_GAP' },
+      'KEEP_AS_IS'
+    );
+    expect(await db.pending_gaps.where('status').equals('PENDING').count()).toBe(1);
+
+    // Edit reading back to 1702.4 -> 1705.4
+    await updateReading(readingId, {
+      user_id: u1,
+      prev_reading_tenths: 17024,
+      curr_reading_tenths: 17054,
+      recorded_at: '2026-12-05T10:00:00.000Z',
+      notes: '',
+    });
+
+    const res = await reconcileAllPendingGapsInCycle(cycleId, mainId);
+    expect(res.resolvedCount).toBe(1);
+    expect(res.shrunkCount).toBe(0);
+    expect(await db.pending_gaps.where('status').equals('PENDING').count()).toBe(0);
   });
 });
