@@ -157,7 +157,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
       ...(cols.showConsumption ? ['المياه (كوب)'] : []),
       ...(cols.showWaterCost ? [`تكلفة المياه (${settings.currency_symbol})`] : []),
       ...(cols.showExternalElec
-        ? ['الكهرباء (ك.و)', `تكلفة الكهرباء (${settings.currency_symbol})`]
+        ? ['الكهرباء (kwh)', `تكلفة الكهرباء (${settings.currency_symbol})`]
         : []),
       ...(cols.showFundFee ? [`صندوق العمارة (${settings.currency_symbol})`] : []),
       ...(cols.showDiscount ? [`الخصم (${settings.currency_symbol})`] : []),
@@ -444,7 +444,7 @@ export const WaterReportsTab: React.FC<WaterReportsTabProps> = ({
                         ? ` (${formatCurrency(row.waterAmountAgorot)} ${settings.currency_symbol})`
                         : ''}
                       {cols.showExternalElec && row.electricityAmountAgorot > 0
-                        ? ` • كهرباء: ${formatKwh(row.electricityKwhTenths)} ك.و (${formatCurrency(
+                        ? ` • كهرباء: ${formatKwh(row.electricityKwhTenths)} kwh (${formatCurrency(
                             row.electricityAmountAgorot
                           )} ${settings.currency_symbol})`
                         : ''}

@@ -75,7 +75,7 @@ export const PreShiftAuditModal: React.FC<PreShiftAuditModalProps> = ({
                     <p className="font-bold text-slate-800">
                       {formatKwh(r.prev_reading_tenths)} ← {formatKwh(r.curr_reading_tenths)}
                     </p>
-                    <p className="text-brand-700">{formatKwh(r.consumption_tenths)} ك.و</p>
+                    <p className="text-brand-700">{formatKwh(r.consumption_tenths)} kwh</p>
                   </div>
                 </div>
               ))}
@@ -97,7 +97,7 @@ export const PreShiftAuditModal: React.FC<PreShiftAuditModalProps> = ({
                       {formatKwh(g.from_reading_tenths)} ← {formatKwh(g.to_reading_tenths)}
                     </span>
                     <span className="font-bold tabular-nums text-accent-800">
-                      {formatKwh(g.gap_tenths)} ك.و
+                      {formatKwh(g.gap_tenths)} kwh
                     </span>
                   </div>
                 ))}

@@ -83,7 +83,7 @@ export const FinalCycleViewModal: React.FC<FinalCycleViewModalProps> = ({
                   <span className="font-bold text-slate-900">{row.userName}</span>
                   <div className="text-left tabular-nums">
                     <span className="font-bold text-brand-800">
-                      {formatKwh(row.consumptionTenths)} ك.و
+                      {formatKwh(row.consumptionTenths)} kwh
                     </span>
                     <span className="mx-1.5 text-slate-300">|</span>
                     <span className="font-bold text-slate-800">
@@ -118,7 +118,7 @@ export const FinalCycleViewModal: React.FC<FinalCycleViewModalProps> = ({
                     <p className="font-bold text-slate-800">
                       {formatKwh(r.prev_reading_tenths)} ← {formatKwh(r.curr_reading_tenths)}
                     </p>
-                    <p className="text-brand-700">{formatKwh(r.consumption_tenths)} ك.و</p>
+                    <p className="text-brand-700">{formatKwh(r.consumption_tenths)} kwh</p>
                   </div>
                 </div>
               ))}

@@ -342,9 +342,9 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
   const buildCycleTableData = () => {
     const headers = [
       'المستخدم',
-      ...(cols.showConsumption ? ['السحب (ك.و)'] : []),
+      ...(cols.showConsumption ? ['السحب (kwh)'] : []),
       ...(cols.showGrossAmount ? [`المبلغ قبل الخصم (${settings.currency_symbol})`] : []),
-      ...(cols.showDiscount ? ['الخصم (ك.و)'] : []),
+      ...(cols.showDiscount ? ['الخصم (kwh)'] : []),
       ...(cols.showServiceFee ? [`صندوق العمارة (${settings.currency_symbol})`] : []),
       `صافي الدورة (${settings.currency_symbol})`,
       ...(cols.showPreviousBalance ? [`الرصيد التراكمي (${settings.currency_symbol})`] : []),
@@ -394,20 +394,20 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                 label: 'القراءة السابقة للدورة',
                 value: `${formatKwh(
                   activeCycleObj.bill_prev_tenths ?? activeCycleObj.opening_reading_tenths
-                )} ك.و`,
+                )} kwh`,
               },
               {
                 label: 'القراءة الحالية للدورة',
                 value:
                   activeCycleObj.bill_curr_tenths != null
-                    ? `${formatKwh(activeCycleObj.bill_curr_tenths)} ك.و`
+                    ? `${formatKwh(activeCycleObj.bill_curr_tenths)} kwh`
                     : '—',
               },
               {
                 label: 'كيلوات الفاتورة',
                 value:
                   activeCycleObj.bill_kwh_tenths != null
-                    ? `${formatKwh(activeCycleObj.bill_kwh_tenths)} ك.و`
+                    ? `${formatKwh(activeCycleObj.bill_kwh_tenths)} kwh`
                     : '—',
               },
               {
@@ -432,7 +432,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
             ]
           : []),
         ...(cols.showConsumption
-          ? [{ label: 'إجمالي السحب', value: `${formatKwh(sumKwh)} ك.و` }]
+          ? [{ label: 'إجمالي السحب', value: `${formatKwh(sumKwh)} kwh` }]
           : []),
         {
           label: 'إجمالي المستحق',
@@ -461,7 +461,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
     ];
 
     if (cols.showConsumption) {
-      const detailHeaders = ['المستخدم', 'السابق (ك.و)', 'الحالي (ك.و)', 'السحب (ك.و)', 'التاريخ'];
+      const detailHeaders = ['المستخدم', 'السابق (kwh)', 'الحالي (kwh)', 'السحب (kwh)', 'التاريخ'];
       const detailRows = cycleReadings.map((r) => [
         userMap.get(r.user_id) ?? 'مستخدم',
         formatKwh(r.prev_reading_tenths),
@@ -490,8 +490,8 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
     const uName = userMap.get(statementUserId) ?? 'مستخدم';
     const headers = [
       'الدورة',
-      ...(cols.showConsumption ? ['السحب (ك.و)'] : []),
-      ...(cols.showDiscount ? ['الخصم (ك.و)'] : []),
+      ...(cols.showConsumption ? ['السحب (kwh)'] : []),
+      ...(cols.showDiscount ? ['الخصم (kwh)'] : []),
       ...(cols.showServiceFee ? [`صندوق العمارة (${settings.currency_symbol})`] : []),
       `المستحق (${settings.currency_symbol})`,
       ...(stmtShowRunningBal ? [`التراكمي (${settings.currency_symbol})`] : []),
@@ -647,7 +647,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {[
             { key: 'showCycleBillDetails', label: 'تفاصيل فاتورة الخالدي' },
-            { key: 'showConsumption', label: 'كمية السحب (ك.و)' },
+            { key: 'showConsumption', label: 'كمية السحب (kwh)' },
             { key: 'showUnitPrice', label: 'سعر الكيلو' },
             { key: 'showServiceFee', label: 'صندوق العمارة / الخدمات' },
             { key: 'showDiscount', label: 'الخصم (السولار)' },
@@ -740,14 +740,14 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                         activeCycleObj.bill_prev_tenths ??
                           activeCycleObj.opening_reading_tenths
                       )}{' '}
-                      ك.و
+                      kwh
                     </p>
                   </div>
                   <div>
                     <p className="text-[11px] text-slate-500">القراءة الحالية</p>
                     <p className="font-bold text-slate-900">
                       {activeCycleObj.bill_curr_tenths != null
-                        ? `${formatKwh(activeCycleObj.bill_curr_tenths)} ك.و`
+                        ? `${formatKwh(activeCycleObj.bill_curr_tenths)} kwh`
                         : '—'}
                     </p>
                   </div>
@@ -755,7 +755,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                     <p className="text-[11px] text-slate-500">كيلوات الفاتورة</p>
                     <p className="font-bold text-slate-900">
                       {activeCycleObj.bill_kwh_tenths != null
-                        ? `${formatKwh(activeCycleObj.bill_kwh_tenths)} ك.و`
+                        ? `${formatKwh(activeCycleObj.bill_kwh_tenths)} kwh`
                         : '—'}
                     </p>
                   </div>
@@ -851,12 +851,12 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                         </h4>
                         {(cols.showConsumption || cols.showDiscount || cols.showServiceFee) && (
                           <p className="text-xs font-semibold tabular-nums text-slate-600">
-                            {cols.showConsumption ? `السحب: ${formatKwh(row.consumptionTenths)} ك.و` : ''}
+                            {cols.showConsumption ? `السحب: ${formatKwh(row.consumptionTenths)} kwh` : ''}
                             {cols.showServiceFee && row.serviceFeeAgorot > 0
                               ? `${cols.showConsumption ? ' • ' : ''}صندوق: ${formatCurrency(row.serviceFeeAgorot)} ${settings.currency_symbol}`
                               : ''}
                             {cols.showDiscount && row.discountKwhTenths > 0
-                              ? ` • خصم: ${formatKwh(row.discountKwhTenths)} ك.و`
+                              ? ` • خصم: ${formatKwh(row.discountKwhTenths)} kwh`
                               : ''}
                           </p>
                         )}
@@ -937,14 +937,14 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               label="من قراءة"
               value={fromReadingStr}
               onChange={setFromReadingStr}
-              suffix="ك.و"
+              suffix="kwh"
               placeholder="1500.0"
             />
             <NumericInput
               label="إلى قراءة"
               value={toReadingStr}
               onChange={setToReadingStr}
-              suffix="ك.و"
+              suffix="kwh"
               placeholder="1550.0"
             />
           </div>
@@ -963,7 +963,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                   <span className="text-sm font-bold text-slate-900">{r.userName}</span>
                   <div className="text-left tabular-nums">
                     <p className="text-sm font-bold text-brand-800">
-                      {formatKwh(r.consumptionTenths)} ك.و
+                      {formatKwh(r.consumptionTenths)} kwh
                     </p>
                     <p className="text-xs text-slate-500">
                       {formatCurrency(r.estimatedAmountAgorot)} {settings.currency_symbol}
@@ -1055,12 +1055,12 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                     )}
                   </div>
                   <p className="text-slate-500">
-                    {cols.showConsumption ? `السحب: ${formatKwh(r.consumptionTenths)} ك.و` : ''}
+                    {cols.showConsumption ? `السحب: ${formatKwh(r.consumptionTenths)} kwh` : ''}
                     {cols.showServiceFee && r.serviceFeeAgorot > 0
                       ? ` • صندوق: ${formatCurrency(r.serviceFeeAgorot)} ${settings.currency_symbol}`
                       : ''}
                     {cols.showDiscount && r.discountKwhTenths > 0
-                      ? ` • خصم: ${formatKwh(r.discountKwhTenths)} ك.و`
+                      ? ` • خصم: ${formatKwh(r.discountKwhTenths)} kwh`
                       : ''}
                   </p>
                 </div>

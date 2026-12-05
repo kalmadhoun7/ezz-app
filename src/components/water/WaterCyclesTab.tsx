@@ -4,15 +4,18 @@ import { History, Lock, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { AddPastWaterCycleModal } from './AddPastWaterCycleModal';
 import { EditWaterReadingModal } from './EditWaterReadingModal';
+import { db } from '../../db/database';
 import {
   computeWaterCyclePricing,
   deleteOpenWaterCycle,
   deriveWaterCycleTitle,
   getElectricityUserCycleBreakdown,
+  getLastWaterReadingForResident,
   updateOpenWaterCycle,
   updateWaterCycleTitle,
 } from '../../db/waterService';
-import { formatCurrency, formatDateAr, formatKwh, formatWaterCups } from '../../utils/format';
+import { formatCurrency, formatDateAr, formatDateTimeAr, formatKwh, formatWaterCups } from '../../utils/format';
+import { parseWaterToThousandths } from '../../utils/math';
 import type {
   Cycle,
   Settings,
@@ -57,6 +60,64 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
   const [error, setError] = useState('');
   const [cycleSearch, setCycleSearch] = useState('');
   const [editingReading, setEditingReading] = useState<WaterReading | null>(null);
+  const [readingsViewCycle, setReadingsViewCycle] = useState<WaterCycle | null>(null);
+
+  const residentMap = useMemo(
+    () => new Map(residents.map((r) => [r.id!, r])),
+    [residents]
+  );
+
+  const previousWaterByResident = useLiveQuery(async () => {
+    const map: Record<number, number> = {};
+    for (const r of residents) {
+      if (r.id === undefined) continue;
+      map[r.id] = await getLastWaterReadingForResident(r.id);
+    }
+    return map;
+  }, [residents, readings]);
+
+  const tempReadingsList = useMemo(() => {
+    if (!openCycle || !previousWaterByResident || !openCycle.temp_readings) return [];
+    const list: Array<WaterReading & { isTemp: true }> = [];
+    for (const r of residents) {
+      if (r.id === undefined) continue;
+      const prevThousandths = previousWaterByResident[r.id] ?? 0;
+      const rawInput = openCycle.temp_readings[r.id];
+      if (rawInput === undefined) continue;
+      const parsed = parseWaterToThousandths(rawInput);
+      if (parsed === null || parsed <= prevThousandths) continue;
+      list.push({
+        water_cycle_id: openCycle.id ?? 0,
+        resident_id: r.id,
+        prev_reading_thousandths: prevThousandths,
+        curr_reading_thousandths: parsed,
+        consumption_thousandths: parsed - prevThousandths,
+        recorded_at: openCycle.start_date,
+        notes: '',
+        isTemp: true,
+      });
+    }
+    return list;
+  }, [openCycle, previousWaterByResident, residents]);
+
+  const cycleModalReadings = useLiveQuery(async () => {
+    if (!readingsViewCycle?.id) return [];
+    const arr = await db.water_readings
+      .where('water_cycle_id')
+      .equals(readingsViewCycle.id)
+      .toArray();
+    const saved: Array<WaterReading & { isTemp?: boolean }> = arr.map((r) => ({ ...r, isTemp: false }));
+    const combined =
+      readingsViewCycle.status === 'OPEN' && readingsViewCycle.id === openCycle?.id
+        ? [...saved, ...tempReadingsList]
+        : saved;
+    return combined.sort(
+      (a, b) =>
+        a.prev_reading_thousandths - b.prev_reading_thousandths ||
+        a.curr_reading_thousandths - b.curr_reading_thousandths ||
+        (a.id ?? 0) - (b.id ?? 0)
+    );
+  }, [readingsViewCycle?.id, readingsViewCycle?.status, openCycle?.id, tempReadingsList]);
 
   const filteredClosedCycles = useMemo(() => {
     const term = cycleSearch.trim().toLocaleLowerCase('ar');
@@ -85,8 +146,12 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
     [electricityCycles, openCycle?.linked_electricity_cycle_id]
   );
 
-  const totalCups = readings.reduce((s, r) => s + r.consumption_thousandths, 0);
-  const coveredResidents = new Set(readings.map((reading) => reading.resident_id)).size;
+  const effectiveOpenReadings = useMemo(
+    () => [...readings, ...tempReadingsList],
+    [readings, tempReadingsList]
+  );
+  const totalCups = effectiveOpenReadings.reduce((s, r) => s + r.consumption_thousandths, 0);
+  const coveredResidents = new Set(effectiveOpenReadings.map((reading) => reading.resident_id)).size;
   const readingProgress = residents.length ? Math.min(100, Math.round(coveredResidents / residents.length * 100)) : 0;
   const targetElecCycleId = openCycle?.linked_electricity_cycle_id ?? electricityCycles.find((cycle) => cycle.status === 'OPEN')?.id ?? null;
   const sourceElecUserId = openCycle?.source_electricity_user_id ?? settings.water_source_electricity_user_id ?? null;
@@ -94,7 +159,22 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
     if (!targetElecCycleId || !sourceElecUserId) return null;
     return getElectricityUserCycleBreakdown(targetElecCycleId, sourceElecUserId);
   }, [targetElecCycleId, sourceElecUserId, readings.length, electricityCycles]);
-  const readingByResident = useMemo(() => new Map(readings.map((reading) => [reading.resident_id, reading])), [readings]);
+  const readingByResident = useMemo(() => {
+    const map = new Map<number, WaterReading>();
+    for (const r of effectiveOpenReadings) {
+      const existing = map.get(r.resident_id);
+      if (!existing) {
+        map.set(r.resident_id, { ...r });
+      } else {
+        map.set(r.resident_id, {
+          ...existing,
+          curr_reading_thousandths: Math.max(existing.curr_reading_thousandths, r.curr_reading_thousandths),
+          consumption_thousandths: existing.consumption_thousandths + r.consumption_thousandths,
+        });
+      }
+    }
+    return map;
+  }, [effectiveOpenReadings]);
   const estimatedPricePerCupAgorot = useMemo(() => {
     if (!buildingBreakdown || totalCups <= 0) return 0;
     return computeWaterCyclePricing({
@@ -129,7 +209,10 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
         <p className="mt-1 text-xs text-slate-500">تابع دورة المياه الحالية وراجع الدورات المغلقة.</p>
       </header>
       {openCycle ? (
-        <section className="space-y-3 rounded-3xl border border-brand-secondary-200 bg-white p-3.5 shadow-sm shadow-brand-900/[0.04] sm:p-4">
+        <section
+          onClick={() => setReadingsViewCycle(openCycle)}
+          className="cursor-pointer space-y-3 rounded-3xl border border-brand-secondary-200 bg-white p-3.5 shadow-sm shadow-brand-900/[0.04] transition hover:border-brand-secondary-300 sm:p-4"
+        >
           <div className="flex flex-col gap-3 rounded-2xl bg-brand-700 p-4 text-white sm:flex-row sm:items-start sm:justify-between">
             <div>
               <span className="rounded-full bg-brand-secondary-300/20 px-2.5 py-1 text-[11px] font-bold text-brand-secondary-200">
@@ -140,7 +223,8 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
                 <button
                   type="button"
                   aria-label="تعديل دورة المياه"
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     setEditingCycle(openCycle);
                     setEditTitle(openCycle.title);
                     setEditLinkedElecId(openCycle.linked_electricity_cycle_id ?? '');
@@ -152,7 +236,10 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
                 <button
                   type="button"
                   aria-label="حذف الدورة المفتوحة"
-                  onClick={handleDeleteOpen}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleDeleteOpen();
+                  }}
                   className="flex h-9 w-9 items-center justify-center rounded-lg text-white/70 hover:bg-rose-500/20 hover:text-white"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -179,12 +266,15 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
             <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">تغطية القراءات</p><p className="mt-1 font-extrabold text-brand-900">{coveredResidents} من {residents.length} · {readingProgress}%</p><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-secondary-200"><div className="h-full rounded-full bg-accent-400" style={{ width: `${readingProgress}%` }} /></div></div>
             <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">سعر الكوب التقديري</p><p className="mt-1 font-extrabold text-brand-900">{totalCups > 0 && buildingBreakdown ? `${formatCurrency(estimatedPricePerCupAgorot)} ${settings.currency_symbol}` : '—'}</p></div>
             <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">تكلفة فاتورة المياه</p><p className="mt-1 font-extrabold text-brand-900">{buildingBreakdown ? `${formatCurrency(buildingBreakdown.netAmountAgorot)} ${settings.currency_symbol}` : '—'}</p></div>
-            <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">السحب من الكهرباء</p><p className="mt-1 font-extrabold text-brand-900">{buildingBreakdown ? `${formatKwh(buildingBreakdown.kwhTenths)} ك.و.س` : '—'}</p></div>
+            <div className="rounded-2xl bg-brand-secondary-50 p-3"><p className="text-[11px] text-slate-500">السحب من الكهرباء</p><p className="mt-1 font-extrabold text-brand-900">{buildingBreakdown ? `${formatKwh(buildingBreakdown.kwhTenths)} kwh` : '—'}</p></div>
           </div>
 
           <button
             type="button"
-            onClick={onStartClosingWizard}
+            onClick={(e) => {
+              e.stopPropagation();
+              onStartClosingWizard();
+            }}
             className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-accent-400 px-4 text-sm font-extrabold text-brand-900 shadow-sm transition hover:bg-accent-300"
           >
             <Lock className="h-4 w-4" />
@@ -271,7 +361,8 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
             {filteredClosedCycles.map((c) => (
               <div
                 key={c.id}
-                className="space-y-3 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-brand-900/[0.03]"
+                onClick={() => setReadingsViewCycle(c)}
+                className="cursor-pointer space-y-3 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-brand-900/[0.03] transition hover:border-brand-secondary-300"
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
@@ -280,7 +371,8 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
                       <button
                         type="button"
                         aria-label="تعديل اسم الدورة"
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setEditingCycle(c);
                           setEditTitle(c.title);
                         }}
@@ -345,7 +437,10 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
                   </div>
                 )}
 
-                <div className="border-t border-slate-100 pt-2">
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="border-t border-slate-100 pt-2"
+                >
                   <button
                     type="button"
                     onClick={() => {
@@ -469,6 +564,67 @@ export const WaterCyclesTab: React.FC<WaterCyclesTabProps> = ({
         onClose={() => setEditingReading(null)}
         onSaved={() => setEditingReading(null)}
       />
+
+      <Modal
+        open={!!readingsViewCycle}
+        onClose={() => setReadingsViewCycle(null)}
+        title={`قراءات دورة المياه — ${readingsViewCycle?.title ?? ''}`}
+        maxWidthClass="max-w-xl"
+      >
+        <div className="space-y-3 text-xs">
+          <div className="flex items-center justify-between rounded-xl bg-brand-secondary-50 px-3 py-2">
+            <span className="font-bold text-brand-900">
+              {cycleModalReadings?.length ?? 0} قراءة مسجلة
+            </span>
+            <span className="text-[11px] text-slate-500">مرتبة حسب قراءة الساعة</span>
+          </div>
+          {!cycleModalReadings || cycleModalReadings.length === 0 ? (
+            <p className="rounded-2xl bg-slate-50 p-4 text-center text-slate-500">
+              لا توجد قراءات مسجلة في هذه الدورة.
+            </p>
+          ) : (
+            <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+              {cycleModalReadings.map((r) => {
+                const res = residentMap.get(r.resident_id);
+                return (
+                  <div
+                    key={r.isTemp ? `temp-${r.resident_id}` : (r.id ?? `${r.resident_id}-${r.recorded_at}-${r.prev_reading_thousandths}`)}
+                    className="rounded-xl border border-slate-200 bg-white p-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-slate-900">
+                          {res?.name ?? 'ساكن غير معروف'}
+                        </span>
+                        {r.isTemp && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                            مؤقتة
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-slate-400">
+                        {r.isTemp ? 'قراءة من العداد الحيوي المؤقت' : formatDateTimeAr(r.recorded_at)}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between gap-2 tabular-nums">
+                      <span className="font-semibold text-slate-600">
+                        {formatWaterCups(r.prev_reading_thousandths)} ←{' '}
+                        {formatWaterCups(r.curr_reading_thousandths)}
+                      </span>
+                      <span className="font-bold text-brand-secondary-800">
+                        {formatWaterCups(r.consumption_thousandths)} كوب
+                      </span>
+                    </div>
+                    {r.notes && (
+                      <p className="mt-1 text-[11px] text-slate-500">ملاحظة: {r.notes}</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 };

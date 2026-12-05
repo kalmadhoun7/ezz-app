@@ -440,7 +440,7 @@ export const FundTab: React.FC<FundTabProps> = ({ settings }) => {
                   <p className="font-bold text-slate-900">{row.description}</p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
                     {row.kind === 'OPENING_PAID' ? 'رصيد سابق' : formatDateTimeAr(row.date)}
-                    {row.discountKwhTenths ? ` · خصم سولار ${row.discountKwhTenths / 10} ك.و` : ''}
+                    {row.discountKwhTenths ? ` · خصم سولار ${row.discountKwhTenths / 10} kwh` : ''}
                   </p>
                 </div>
                 <div className="shrink-0 text-left tabular-nums">

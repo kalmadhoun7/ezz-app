@@ -434,7 +434,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
   const handleConfirmClose = async () => {
     setError('');
     if (financialDiff.discountKwhTenths > 0 && remainingDiscountTenths !== 0) {
-      setError('يجب توزيع كامل قيمة الخصم حتى يصل المتبقي إلى 0.0 ك.و');
+      setError('يجب توزيع كامل قيمة الخصم حتى يصل المتبقي إلى 0.0 kwh');
       return;
     }
     if (
@@ -544,7 +544,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
           </div>
           <div className="text-center sm:border-x sm:border-slate-100">
             <p className="text-[10px] font-semibold text-slate-500">سحب الفاتورة</p>
-            <p className="font-extrabold tabular-nums text-brand-800">{formatKwh(billKwhTenths)} ك.و</p>
+            <p className="font-extrabold tabular-nums text-brand-800">{formatKwh(billKwhTenths)} kwh</p>
           </div>
           <div className="text-left">
             <p className="text-[10px] font-semibold text-slate-500">قيمة الفاتورة</p>
@@ -604,7 +604,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                     );
                   }
                 }}
-                suffix="ك.و"
+                suffix="kwh"
               />
               <NumericInput
                 label="القراءة الحالية بالفاتورة"
@@ -621,7 +621,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                     );
                   }
                 }}
-                suffix="ك.و"
+                suffix="kwh"
               />
             </div>
 
@@ -638,7 +638,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                   إجمالي سحب الفاتورة
                 </p>
                 <p className="mt-0.5 text-base font-bold tabular-nums text-brand-800">
-                  {formatKwh(billKwhTenths)} ك.و
+                  {formatKwh(billKwhTenths)} kwh
                 </p>
                 <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
                   المبلغ المتوقع: {formatCurrency(financialDiff.expectedAmountAgorot)}{' '}
@@ -671,7 +671,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                   placeholder="0.00"
                 />
                 <NumericInput
-                  label="خصم السولار (ك.و)"
+                  label="خصم السولار (kwh)"
                   value={discountKwhStr}
                   onChange={(val) => {
                     setBillAmountManual(true);
@@ -687,14 +687,14 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                       )
                     );
                   }}
-                  suffix="ك.و"
+                  suffix="kwh"
                   placeholder="0.0"
                 />
                 {billAmountStr !== '' && financialDiff.discountKwhTenths > 0 && (
                   <p className="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-800 tabular-nums">
                     قيمة الخصم: {formatCurrency(financialDiff.diffAgorot)}{' '}
                     {settings.currency_symbol} (يعادل{' '}
-                    {formatKwh(financialDiff.discountKwhTenths)} ك.و)
+                    {formatKwh(financialDiff.discountKwhTenths)} kwh)
                   </p>
                 )}
                 {billAmountStr !== '' && financialDiff.surchargeAgorot > 0 && (
@@ -757,7 +757,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                     : 'bg-accent-100 text-accent-900'
                 }`}
               >
-                المتبقي للتوزيع: {formatKwh(remainingLossToAllocateTenths)} ك.و
+                المتبقي للتوزيع: {formatKwh(remainingLossToAllocateTenths)} kwh
               </span>
             </div>
 
@@ -768,19 +768,19 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                   <div>
                     <p className="text-slate-500">سحب الفاتورة</p>
                     <p className="mt-0.5 font-bold tabular-nums text-slate-900">
-                      {formatKwh(discrepancyReport.billKwhTenths)} ك.و
+                      {formatKwh(discrepancyReport.billKwhTenths)} kwh
                     </p>
                   </div>
                   <div>
                     <p className="text-slate-500">مجموع القراءات</p>
                     <p className="mt-0.5 font-bold tabular-nums text-brand-800">
-                      {formatKwh(discrepancyReport.recordedKwhTenths)} ك.و
+                      {formatKwh(discrepancyReport.recordedKwhTenths)} kwh
                     </p>
                   </div>
                   <div>
                     <p className="text-slate-500">إجمالي الفارق</p>
                     <p className="mt-0.5 font-bold tabular-nums text-accent-700">
-                      {formatKwh(discrepancyReport.netLossTenths)} ك.و
+                      {formatKwh(discrepancyReport.netLossTenths)} kwh
                     </p>
                   </div>
                 </div>
@@ -810,7 +810,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                             className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900"
                           >
                             <p className="font-bold tabular-nums">
-                              تداخل بين المستخدمين: {formatKwh(item.amountTenths)} ك.و (
+                              تداخل بين المستخدمين: {formatKwh(item.amountTenths)} kwh (
                               {formatKwh(item.fromTenths)} ← {formatKwh(item.toTenths)})
                             </p>
                             {(prevU || nextU) && (
@@ -843,7 +843,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                               {kindLabel}
                             </span>
                             <p className="mt-1 font-bold tabular-nums text-accent-950">
-                              {formatKwh(item.amountTenths)} ك.و (من{' '}
+                              {formatKwh(item.amountTenths)} kwh (من{' '}
                               {formatKwh(item.fromTenths)} ← إلى{' '}
                               {formatKwh(item.toTenths)})
                             </p>
@@ -952,7 +952,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                                   [u.id!]: t,
                                 }));
                               }}
-                              suffix="ك.و"
+                              suffix="kwh"
                             />
                           </div>
                         </div>
@@ -969,7 +969,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                       onChange={(e) => setKeepUnallocated(e.target.checked)}
                     />
                     <span>
-                      إبقاء المتبقي ({formatKwh(remainingLossToAllocateTenths)} ك.و) كبند
+                      إبقاء المتبقي ({formatKwh(remainingLossToAllocateTenths)} kwh) كبند
                       فقد دورة مستقل للمراجعة
                     </span>
                   </label>
@@ -994,7 +994,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                       : 'bg-brand-100 text-brand-900'
                   }`}
                 >
-                  المتبقي للمصدر: {formatKwh(remainingSourceTenths)} ك.و
+                  المتبقي للمصدر: {formatKwh(remainingSourceTenths)} kwh
                 </span>
               )}
             </div>
@@ -1016,7 +1016,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                 <option value="">بدون تحويل (تخطي هذه الخطوة)</option>
                 {usersWithCycleConsumption.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.name} — ({formatKwh(projectedUserKwh.get(u.id!) ?? 0)} ك.و)
+                    {u.name} — ({formatKwh(projectedUserKwh.get(u.id!) ?? 0)} kwh)
                   </option>
                 ))}
               </select>
@@ -1083,13 +1083,13 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                                   </span>
                                 ))}
                                 <span className="font-bold text-brand-800">
-                                  = {formatKwh(currentKwh)} ك.و
+                                  = {formatKwh(currentKwh)} kwh
                                 </span>
                               </p>
                             )}
                             {addedVal > 0 && (
                               <p className="mt-0.5 text-[11px] font-bold text-emerald-700 tabular-nums">
-                                بعد الإضافة: {formatKwh(currentKwh + addedVal)} ك.و
+                                بعد الإضافة: {formatKwh(currentKwh + addedVal)} kwh
                               </p>
                             )}
                           </div>
@@ -1105,7 +1105,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                                 setUserTransferStrs((p) => ({ ...p, [uid]: str }));
                                 setUserTransfers((p) => ({ ...p, [uid]: parsed }));
                               }}
-                              suffix="ك.و"
+                              suffix="kwh"
                             />
                           </div>
                         </div>
@@ -1156,7 +1156,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                   >
                     <span>{u?.name ?? 'مستخدم'}</span>
                     <span className="tabular-nums text-brand-800">
-                      {formatKwh(kwh)} ك.و
+                      {formatKwh(kwh)} kwh
                     </span>
                   </div>
                 );
@@ -1204,7 +1204,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                     <p className="text-xs font-bold text-emerald-900">
                       يوجد خصم بقيمة {formatCurrency(financialDiff.diffAgorot)}{' '}
                       {settings.currency_symbol} (يعادل{' '}
-                      {formatKwh(financialDiff.discountKwhTenths)} ك.و)
+                      {formatKwh(financialDiff.discountKwhTenths)} kwh)
                     </p>
                     <p className="text-[11px] text-emerald-800">
                       الخصم يخفض المبلغ المستحق فقط ولا يغير كمية السحب المعروضة.
@@ -1217,7 +1217,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                         : 'bg-accent-100 text-accent-900'
                     }`}
                   >
-                    المتبقي: {formatKwh(remainingDiscountTenths)} ك.و
+                    المتبقي: {formatKwh(remainingDiscountTenths)} kwh
                   </span>
                 </div>
 
@@ -1233,7 +1233,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                         <div className="text-xs">
                           <p className="font-bold text-slate-900">{u?.name}</p>
                           <p className="text-[11px] text-slate-500">
-                            السحب: {formatKwh(maxKwh)} ك.و
+                            السحب: {formatKwh(maxKwh)} kwh
                           </p>
                         </div>
                         <div className="w-32">
@@ -1256,7 +1256,7 @@ export const ClosingWizardModal: React.FC<ClosingWizardModalProps> = ({
                                 setUserDiscountKwh((p) => ({ ...p, [uid]: parsed }));
                               }
                             }}
-                            suffix="ك.و"
+                            suffix="kwh"
                           />
                         </div>
                       </div>

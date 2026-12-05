@@ -58,7 +58,7 @@ export const UserCycleReadingsModal: React.FC<UserCycleReadingsModalProps> = ({
           <div>
             <p className="text-[11px] font-semibold text-brand-700">إجمالي السحب</p>
             <p className="mt-0.5 text-sm font-bold tabular-nums text-brand-950">
-              {formatKwh(totalKwh)} ك.و
+              {formatKwh(totalKwh)} kwh
             </p>
           </div>
           <div>
@@ -96,19 +96,21 @@ export const UserCycleReadingsModal: React.FC<UserCycleReadingsModalProps> = ({
                 className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold tabular-nums text-brand-800">
-                      {formatKwh(r.consumption_tenths)} ك.و
-                    </span>
-                    {r.linked_sub_reading_id && (
-                      <span className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[10px] font-bold text-brand-700">
-                        فرعي متزامن
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold tabular-nums text-slate-600">
+                      {formatKwh(r.prev_reading_tenths)} ← {formatKwh(r.curr_reading_tenths)}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      {r.linked_sub_reading_id && (
+                        <span className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[10px] font-bold text-brand-700">
+                          فرعي متزامن
+                        </span>
+                      )}
+                      <span className="text-sm font-bold tabular-nums text-brand-800" dir="ltr">
+                        {formatKwh(r.consumption_tenths)} kwh
                       </span>
-                    )}
+                    </div>
                   </div>
-                  <p className="mt-0.5 text-xs font-semibold tabular-nums text-slate-600">
-                    {formatKwh(r.prev_reading_tenths)} ← {formatKwh(r.curr_reading_tenths)}
-                  </p>
                   <p className="mt-0.5 text-[11px] text-slate-400">
                     {formatDateTimeAr(r.recorded_at)}
                     {r.notes ? ` • ${r.notes}` : ''}

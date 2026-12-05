@@ -552,7 +552,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
                     <div>
                       <p className="text-brand-secondary-700">سحب العمارة (كهرباء)</p>
                       <p className="font-bold tabular-nums text-brand-secondary-950">
-                        {formatKwh(buildingBreakdown.kwhTenths)} ك.و
+                        {formatKwh(buildingBreakdown.kwhTenths)} kwh
                       </p>
                     </div>
                     <div>
@@ -573,7 +573,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
                       <p className="font-bold tabular-nums text-brand-secondary-900">
                         {formatCurrency(buildingBreakdown.discountAgorot)}{' '}
                         {settings.currency_symbol} ({formatKwh(buildingBreakdown.discountKwhTenths)}{' '}
-                        ك.و)
+                        kwh)
                       </p>
                     </div>
                   </div>
@@ -741,7 +741,7 @@ export const WaterClosingWizardModal: React.FC<WaterClosingWizardModalProps> = (
                         <p className="text-[11px] text-slate-500">سحب الكهرباء</p>
                         <p className="font-bold text-brand-800">
                           {elecAmt > 0
-                            ? `${formatKwh(elecKwh)} ك.و = ${formatCurrency(elecAmt)} ${
+                            ? `${formatKwh(elecKwh)} kwh = ${formatCurrency(elecAmt)} ${
                                 settings.currency_symbol
                               }`
                             : 'لا يوجد'}

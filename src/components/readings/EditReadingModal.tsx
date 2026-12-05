@@ -104,13 +104,13 @@ export const EditReadingModal: React.FC<EditReadingModalProps> = ({
             label="القراءة السابقة"
             value={prevStr}
             onChange={setPrevStr}
-            suffix="ك.و"
+            suffix="kwh"
           />
           <NumericInput
             label="القراءة الحالية"
             value={currStr}
             onChange={setCurrStr}
-            suffix="ك.و"
+            suffix="kwh"
           />
         </div>
 
